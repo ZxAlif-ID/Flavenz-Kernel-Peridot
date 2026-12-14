@@ -1,6 +1,6 @@
 ---
 name: Feature request
-about: Suggest a config, patch, or workflow improvement for a future build
+about: Suggest a kABI-safe config, patch, or workflow improvement for a future build
 title: "[idea] "
 labels:
   - enhancement
@@ -10,13 +10,12 @@ labels:
 What is missing or inconvenient today?
 
 **Proposed change**
-Be specific — a config option, a patch, a workflow step, or a docs change.
+Be specific — a kABI-safe config option, a patch, a workflow step, or a docs change.
 
 **Constraints**
-- Stock-like stability is a hard requirement: no experimental schedulers
-  (BORE/ADIOS), no unstable tweaks.
-- Changes must be verifiable in CI (`ack-full` build) or
-  through a documented on-device test.
+- **kABI-safe & clean GKI policy**: no experimental schedulers (`BORE`, `ADIOS`), no TCP/scheduler bloat, and no in-kernel root/hiding patches in `ack-clean` (keep `init_boot`-agnostic).
+- **Bootloop blocklist**: must NOT enable `CONFIG_CFS_BANDWIDTH`, `CONFIG_CGROUP_PIDS`, `CONFIG_CGROUP_DEVICE`, `CONFIG_BRIDGE_NETFILTER`, or `CONFIG_NF_TABLES`.
+- Changes must pass CI gates (`ack-clean` build) and be safe to test via `fastboot boot` RAM-only.
 
 **Alternatives considered**
 Anything else you already tried or compared.

@@ -6,7 +6,7 @@
 
 ## English
 
-Live HTML report: **[media/ack-build-kernel/Antutu-Ack.html](../media/ack-build-kernel/Antutu-Ack.html)** —
+Live HTML report: **[media/ack-build-kernel/Antutu-Ack.html](../../media/ack-build-kernel/Antutu-Ack.html)** —
 also served on **GitHub Pages**: https://zxalif-id.github.io/Flavenz-Kernel-Peridot/
 
 ### Environment
@@ -68,7 +68,7 @@ No-cooler run: `media/ack-build-kernel/SS-ACK-KERNEL-BUILD-NO-COOLER-2026-09-11-
 
 ## Bahasa Indonesia
 
-Laporan HTML live: **[media/ack-build-kernel/Antutu-Ack.html](../media/ack-build-kernel/Antutu-Ack.html)** —
+Laporan HTML live: **[media/ack-build-kernel/Antutu-Ack.html](../../media/ack-build-kernel/Antutu-Ack.html)** —
 juga tersedia di **GitHub Pages**: https://zxalif-id.github.io/Flavenz-Kernel-Peridot/
 
 ### Lingkungan uji

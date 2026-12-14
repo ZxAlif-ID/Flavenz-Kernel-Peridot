@@ -1,0 +1,16 @@
+* text=auto eol=lf
+*.sh text eol=lf
+*.patch text eol=lf
+*.env text eol=lf
+*.fragment text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.cff text eol=lf
+*.html text eol=lf
+*.zip binary
+*.img binary
+*.png binary
+*.jpg binary
+*.webp binary

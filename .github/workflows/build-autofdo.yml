@@ -1,56 +1,41 @@
-name: Build Kernel - AutoFDO (Tahap 2, artifact-only)
+name: Build Kernel — AutoFDO (ACK-Clean)
 
-# Tahap 2 roadmap (kernel-riset.md §3): build ack-full + plumbing AutoFDO
-# (backport upstream 315ad8780a via patches/0001-kbuild-Add-AutoFDO-*.patch).
-#
-# Mode ini TIDAK publish release — vehicle uji pipeline AutoFDO:
-#   - Tanpa profil (default): CONFIG_AUTOFDO_CLANG=y tanpa CLANG_AUTOFDO_PROFILE
-#     -> hanya dwarf berubah, nol dampak runtime (docs upstream autofdo.rst).
-#   - Dengan profil (input profile_url): make CLANG_AUTOFDO_PROFILE=<kernel.afdo>
-#     -> build final AutoFDO (butuh profil hasil simpleperf ETM dari device).
-# Gates: banner uname (patok sublevel 6.1.138-android14-11), CONFIG_AUTOFDO_CLANG
-# terpasang di .config, perbandingan sha256 Image vs baseline proven 8fd39a55.
-# Release resmi TETAP lewat build-droidspaces.yml (jalur proven).
+# AutoFDO pipeline on top of pure ACK-Clean (6.1.138-android14-11 @ 0c3d559bcd85):
+#   - Without profile_url: builds with AutoFDO DWARF plumbing (for perf collection)
+#   - With profile_url   : builds final profile-guided kernel (CLANG_AUTOFDO_PROFILE)
+#   - With perfdata_urls : converts device perf.data segments -> kernel.afdo
+# Always publishes as --prerelease (never Latest).
 
 on:
   workflow_dispatch:
     inputs:
+      release_version:
+        description: "SemVer prerelease version (e.g. 2.0.0-rc.1)"
+        required: true
+        default: "2.0.0-rc.1"
       profile_url:
-        description: "URL kernel.afdo (AutoFDO profile). Kosong = build koleksi profil (tanpa profil)."
+        description: "URL to kernel.afdo AutoFDO profile (empty = plumbing-only build for profile collection)"
         required: false
         default: ""
       perfdata_urls:
-        description: "URL raw perf.data ';'-joined (anchor_kallsyms;seg1;seg2;...) untuk job convert-profile. Kosong = skip konversi."
+        description: "Semicolon-separated raw perf.data URLs (<anchor>;<seg1>;...) to run convert-profile"
         required: false
         default: ""
       rom_build_date:
-        description: "ro.build.date ROM yang terpasang (sama seperti workflow utama)"
+        description: "Installed ROM ro.build.date (epoch, YYYY-MM-DD, or full getprop string)"
         required: false
-        default: "2026-07-01"
+        default: "2026-07-23"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 permissions:
   contents: read
 
-env:
-  ARCH: arm64
-  KERNEL_COMMIT: 0c3d559bcd85
-  # KSU dev-susfs HEAD 2026-10-17 — sync dengan build-droidspaces.yml
-  # Bumped dari 66fe35ec → f8ab5e81: upstream pershoot amend commit dev-susfs
-  KERNELSU_VERSION: f8ab5e81
-  KERNELSU_COMMIT: f8ab5e817f9f6149c55d601438e6975b6f9d488a
-  # Label = versi nyata pin susfs4ksu (built-in kernel patch, bukan LKM).
-  SUSFS_VERSION: v2.3.0
-  # Image baseline proven = run #16 (38975335661, release Flavenz-20261016, commit eabd4b3d).
-  # SHA zip: ba6d19cde2ef4d6611a5db697ec899ed80159873e537d0d10b8d00ea6674b106
-  # SHA Image dalam zip: diisi setelah plumbing-only run berhasil (baseline check opsional
-  # untuk mode convert-profile/build-final — hanya aktif di plumbing-only tanpa profil).
-  BASELINE_IMAGE_SHA: "ba6d19cde2ef4d6611a5db697ec899ed80159873e537d0d10b8d00ea6674b106"
-  KBUILD_BUILD_USER: "builder"
-  KBUILD_BUILD_HOST: "droidspaces-ci"
-
 jobs:
   build:
-    name: Build ack-full + AutoFDO plumbing
+    name: Build ACK-Clean + AutoFDO
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -65,437 +50,162 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Compute ROM-synced build timestamp
+      - name: Validate release version
         env:
-          ROM_BUILD_DATE: ${{ github.event.inputs.rom_build_date }}
+          IN_VERSION: ${{ github.event.inputs.release_version }}
         run: |
           set -euo pipefail
-          IN=$(printf '%s' "${ROM_BUILD_DATE}" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
-          if [ -z "${IN}" ]; then
-            echo "::error::rom_build_date kosong"; exit 1
+          VER=$(printf '%s' "${IN_VERSION}" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+          if ! printf '%s' "${VER}" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::Invalid SemVer release_version: '${VER}'"
+            exit 1
           fi
-          TS=""
-          if printf '%s' "${IN}" | grep -qE '^[0-9]{9,11}$'; then
-            TS=$(date -u -d "@${IN}" '+%a %b %e %H:%M:%S UTC %Y')
-          elif TS=$(date -u -d "${IN}" '+%a %b %e %H:%M:%S UTC %Y' 2>/dev/null); then
-            :
-          else
-            echo "::error::rom_build_date tidak bisa diparse: '${IN}'"; exit 1
-          fi
-          echo "KBUILD_BUILD_TIMESTAMP=${TS}" >> "$GITHUB_ENV"
-          echo "Kernel build timestamp: ${TS}"
+          echo "RELEASE_VERSION=${VER}" >> "$GITHUB_ENV"
 
-      - name: Install dependencies
+      - name: Install build dependencies
         run: |
           sudo apt-get update -q
           sudo apt-get install -y --no-install-recommends \
             bc bison flex libssl-dev libelf-dev \
             python3 python3-pip cpio pahole \
-            lz4 zstd libzstd-dev curl git zip \
+            lz4 zstd libzstd-dev curl git zip unzip binutils \
             gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi \
             binutils-aarch64-linux-gnu
 
-      - name: Setup Neutron Clang
-        run: |
-          set -euo pipefail
-          rm -rf "$HOME/clang"; mkdir -p "$HOME/clang"; cd "$HOME/clang"
-          curl -fsSLO "https://github.com/Neutron-Toolchains/clang-build-catalogue/releases/download/30062026/neutron-clang-30062026.tar.zst"
-          tar -I zstd -xf "neutron-clang-30062026.tar.zst" && rm -f "neutron-clang-30062026.tar.zst"
-          curl -fsSLo antman "https://raw.githubusercontent.com/Neutron-Toolchains/antman/0b32c45e3ad83a953b4bc3fd2feb4ad3cc87c1e8/antman"
-          chmod +x antman
-          for i in 1 2 3 4; do
-            ./antman --patch=glibc && break
-            [ "$i" = 4 ] && { echo "::error::antman failed 4 times"; exit 1; }
-            echo "antman attempt $i failed; retrying in $((i*20))s"; sleep $((i*20))
-          done
-          echo "$HOME/clang/bin" >> $GITHUB_PATH
-
-      - name: Clone Pure ACK Source + Defconfig
-        run: |
-          rm -rf kernel
-          git config --global http.lowSpeedLimit 1000
-          git config --global http.lowSpeedTime 300
-          ACK_OK=false
-          for i in 1 2 3; do
-            echo "ACK clone attempt $i/3"
-            if git clone --filter=blob:none --no-checkout \
-              https://android.googlesource.com/kernel/common \
-              kernel; then
-              ACK_OK=true
-              break
-            fi
-            rm -rf kernel
-            [ "$i" = 3 ] || sleep $((i * 30))
-          done
-          [ "$ACK_OK" = true ] || { echo "::error::ACK clone failed after 3 attempts"; exit 1; }
-          cd kernel
-          CO_OK=false
-          for i in 1 2 3; do
-            echo "ACK checkout attempt $i/3"
-            if git checkout $KERNEL_COMMIT; then
-              CO_OK=true
-              break
-            fi
-            sleep $((i * 15))
-          done
-          [ "$CO_OK" = true ] || { echo "::error::ACK checkout failed after 3 attempts"; exit 1; }
-          cd ..
-          echo "Cloning peridot-defconfig..."
-          CLONED=false
-          for branch in 17 main theettam-2.8 theettam-2.7; do
-            echo "Trying branch: $branch"
-            if git clone --depth=1 -b "$branch" https://github.com/Mohithash/kernel_xiaomi_sm8635 peridot-defconfig 2>/dev/null; then
-              echo "Successfully cloned using branch: $branch"
-              CLONED=true
-              break
-            fi
-            rm -rf peridot-defconfig
-          done
-          if [ "$CLONED" = false ]; then
-            echo "::error::Failed to clone peridot-defconfig from any candidate branch!"
-            exit 1
-          fi
-          mkdir -p kernel/arch/arm64/configs/vendor
-          cp peridot-defconfig/arch/arm64/configs/gki_defconfig \
-            kernel/arch/arm64/configs/gki_defconfig
-          cp peridot-defconfig/arch/arm64/configs/vendor/peridot_GKI.config \
-            kernel/arch/arm64/configs/vendor/peridot_GKI.config
-          cp peridot-defconfig/scripts/Makefile.extrawarn \
-            kernel/scripts/Makefile.extrawarn
-          echo 'KBUILD_CFLAGS += $(call cc-disable-warning, uninitialized-const-pointer)' \
-            >> kernel/scripts/Makefile.extrawarn
-          rm -rf peridot-defconfig
-
-      - name: Apply Droidspaces & Container Configs
-        run: |
-          cd kernel
-          CONFIG_FILE="arch/arm64/configs/gki_defconfig"
-          if [ -f "arch/arm64/configs/vendor/peridot_GKI.config" ]; then
-            CONFIG_FILE="arch/arm64/configs/vendor/peridot_GKI.config"
-          fi
-          printf '%s\n' \
-            CONFIG_SYSVIPC=y \
-            CONFIG_PID_NS=y \
-            CONFIG_IPC_NS=y \
-            CONFIG_USER_NS=y \
-            CONFIG_NET_NS=y \
-            CONFIG_DEVTMPFS=y \
-            CONFIG_DEVTMPFS_MOUNT=y \
-            CONFIG_POSIX_MQUEUE=y \
-            CONFIG_NETFILTER_XT_MATCH_ADDRTYPE=y \
-            CONFIG_TMPFS_POSIX_ACL=y \
-            CONFIG_TMPFS_XATTR=y \
-            CONFIG_LTO=y \
-            CONFIG_LTO_CLANG=y \
-            CONFIG_LTO_CLANG_THIN=y \
-            CONFIG_KALLSYMS=y \
-            CONFIG_KALLSYMS_ALL=y \
-            CONFIG_MACVLAN=y \
-            CONFIG_IP6_NF_NAT=y \
-            CONFIG_IP6_NF_TARGET_MASQUERADE=y \
-            CONFIG_AUTOFDO_CLANG=y \
-            >> "$CONFIG_FILE"
-          # Verifikasi Droidspaces optional configs (kABI-safe only: MACVLAN, IP6_NF_NAT, IP6_NF_TARGET_MASQUERADE)
-          # PERINGATAN KERAS: JANGAN aktifkan CONFIG_CFS_BANDWIDTH atau CONFIG_CGROUP_PIDS di GKI!
-          # Keduanya mengubah ukuran task_struct/cgroup -> merusak kABI vendor modules -> bootloop!
-          for cfg in CONFIG_MACVLAN CONFIG_IP6_NF_NAT CONFIG_IP6_NF_TARGET_MASQUERADE; do
-            grep -q "^${cfg}" "$CONFIG_FILE" \
-              || { echo "::error::${cfg} tidak masuk ke $CONFIG_FILE"; exit 1; }
-          done
-          echo "AUTOFDO_CONFIG_FILE=${CONFIG_FILE}" >> "$GITHUB_ENV"
-          cd ..
-
-      - name: Apply kABI SYSVIPC patch (GKI 6.1)
-        run: |
-          wget -q "https://raw.githubusercontent.com/ravindu644/Droidspaces-OSS/main/Documentation/resources/kernel-patches/GKI/below-kernel-6.12/001.GKI-below-6.12-fix_sysvipc_kabi_6_7_8.patch" \
-            -O sysvipc_kabi.patch
-          cd kernel
-          git apply ../sysvipc_kabi.patch || echo "kABI patch applied with notes"
-          cd ..
-          rm sysvipc_kabi.patch
-
-      - name: Setup KernelSU Next (pershoot/dev-susfs, pin commit)
-        run: |
-          cd kernel
-          curl -LSs "https://raw.githubusercontent.com/pershoot/KernelSU-Next/${KERNELSU_COMMIT}/kernel/setup.sh" \
-            | bash -s $KERNELSU_COMMIT
-          cd KernelSU-Next
-          git fetch origin dev-susfs
-          if git checkout "$KERNELSU_COMMIT" 2>/dev/null; then
-            echo "Checked out pinned commit: $KERNELSU_COMMIT"
-          else
-            echo "Pinned commit not found, falling back to origin/dev-susfs HEAD"
-            git checkout origin/dev-susfs
-          fi
-          cd ..
-          grep -q "config KSU_SUSFS" drivers/kernelsu/Kconfig || { echo "::error::KernelSU-Next missing SUSFS config"; exit 1; }
-
-      - name: Setup SUSFS (vendored pin 05f2019, rebased ACK 0c3d559)
-        run: |
-          set -euo pipefail
-          # Sync dengan build-droidspaces.yml — vendored + pin + fail-hard.
-          cp patches/susfs/fs/susfs.c kernel/fs/
-          cp patches/susfs/include/linux/susfs*.h kernel/include/linux/
-          cd kernel
-          git apply --check ../patches/susfs/50_add_susfs_in_gki-android14-6.1-ack-0c3d559.patch
-          git apply ../patches/susfs/50_add_susfs_in_gki-android14-6.1-ack-0c3d559.patch
-          grep -q "CONFIG_KSU_SUSFS" fs/Makefile || { echo "::error::SUSFS Makefile hunk tidak masuk"; exit 1; }
-
-      - name: Apply AutoFDO backport patch (Tahap 2)
-        run: |
-          set -euo pipefail
-          # Gate keras: patch harus apply bersih (snapshot ACK pinned; kalau
-          # CONTEXT berubah, FAIL — jangan lanjut dengan tree setengah ter-patch)
-          git -C kernel apply --check ../patches/0001-kbuild-Add-AutoFDO-support-for-Clang-build-ACK-6.1.patch
-          git -C kernel apply ../patches/0001-kbuild-Add-AutoFDO-support-for-Clang-build-ACK-6.1.patch
-          echo "=== autofdo plumbing terpasang ==="
-          grep -n "AUTOFDO" kernel/scripts/Makefile.autofdo | head -3
-          ls -la kernel/scripts/Makefile.autofdo
-
-      - name: Download AutoFDO profile (opsional)
+      - name: Download AutoFDO profile (optional)
         if: ${{ github.event.inputs.profile_url != '' }}
+        env:
+          AFDO_URL: ${{ github.event.inputs.profile_url }}
         run: |
           set -euo pipefail
-          curl -fSL --retry 3 -o kernel.afdo "${{ github.event.inputs.profile_url }}"
-          [ -s kernel.afdo ] || { echo "::error::profil kosong"; exit 1; }
+          curl -fSL --retry 3 -o kernel.afdo "${AFDO_URL}"
+          [ -s kernel.afdo ] || { echo "::error::Downloaded AutoFDO profile is empty"; exit 1; }
           ls -lh kernel.afdo
 
-      - name: Build kernel
-        run: |
-          export PATH="$HOME/clang/bin:$PATH"
-          CLANG_BIN=$HOME/clang/bin
-
-          MAKE_FLAGS=(
-            -j$(nproc)
-            O=out
-            ARCH=arm64
-            CC=clang
-            CLANG_TRIPLE=aarch64-linux-gnu-
-            CROSS_COMPILE=aarch64-linux-gnu-
-            LD=$CLANG_BIN/ld.lld
-            AR=$CLANG_BIN/llvm-ar
-            NM=$CLANG_BIN/llvm-nm
-            OBJCOPY=$CLANG_BIN/llvm-objcopy
-            OBJDUMP=$CLANG_BIN/llvm-objdump
-            STRIP=$CLANG_BIN/llvm-strip
-            KCFLAGS="-Wno-default-const-init-var-unsafe -march=armv9.2-a+crypto+dotprod"
-          )
-          # Profil AutoFDO (jika ada) via variabel build upstream
-          if [ -f kernel.afdo ]; then
-            MAKE_FLAGS+=(CLANG_AUTOFDO_PROFILE="$GITHUB_WORKSPACE/kernel.afdo")
-            echo "Build AutoFDO FINAL dengan profil: $GITHUB_WORKSPACE/kernel.afdo"
-          else
-            echo "Build koleksi profil: CONFIG_AUTOFDO_CLANG=y tanpa profil (dwarf-only)"
-          fi
-
-          cd kernel
-          make "${MAKE_FLAGS[@]}" gki_defconfig
-          if [ -f "arch/arm64/configs/vendor/peridot_GKI.config" ]; then
-            make "${MAKE_FLAGS[@]}" vendor/peridot_GKI.config
-          fi
-          make "${MAKE_FLAGS[@]}" Image Image.gz dtbs
-
-      - name: Verify build (gates Tahap 2)
+      - name: Build & verify ACK-Clean AutoFDO kernel
+        env:
+          RELEASE_VERSION: ${{ env.RELEASE_VERSION }}
+          ROM_BUILD_DATE: ${{ github.event.inputs.rom_build_date }}
+          AUTOFDO_MODE: "true"
+          AUTOFDO_PROFILE: ${{ github.event.inputs.profile_url != '' && format('{0}/kernel.afdo', github.workspace) || '' }}
+          ZIP_VARIANT: "-autofdo"
+          OUT_DIST: ${{ github.workspace }}/dist
         run: |
           set -euo pipefail
-          cd kernel
-          [ -f out/arch/arm64/boot/Image ] || { echo "::error::Image tidak ada"; exit 1; }
-          # Gate 1: CONFIG_AUTOFDO_CLANG benar-benar aktif di .config final
-          grep -q '^CONFIG_AUTOFDO_CLANG=y' out/.config \
-            || { echo "::error::CONFIG_AUTOFDO_CLANG tidak aktif di .config"; exit 1; }
-          echo "Gate 1 OK: CONFIG_AUTOFDO_CLANG=y di .config"
-          # Gate kABI-safety & features:
-          grep -q '^CONFIG_KSU=y' out/.config \
-            || { echo "::error::CONFIG_KSU tidak aktif di .config"; exit 1; }
-          grep -q '^CONFIG_KSU_SUSFS=y' out/.config \
-            || { echo "::error::CONFIG_KSU_SUSFS tidak aktif di .config"; exit 1; }
-          grep -q '^CONFIG_MACVLAN=y' out/.config \
-            || { echo "::error::CONFIG_MACVLAN tidak aktif di .config"; exit 1; }
-          grep -q '^CONFIG_IP6_NF_NAT=y' out/.config \
-            || { echo "::error::CONFIG_IP6_NF_NAT tidak aktif di .config"; exit 1; }
-          # Gate anti-bootloop (CFS_BANDWIDTH & CGROUP_PIDS merusak kABI):
-          if grep -q '^CONFIG_CFS_BANDWIDTH=y' out/.config; then
-            echo "::error::FATAL: CONFIG_CFS_BANDWIDTH aktif! Akan menyebabkan bootloop."; exit 1;
-          fi
-          if grep -q '^CONFIG_CGROUP_PIDS=y' out/.config; then
-            echo "::error::FATAL: CONFIG_CGROUP_PIDS aktif! Akan menyebabkan bootloop."; exit 1;
-          fi
-          echo "Gate kABI & Features OK: KSU+SUSFS+MACVLAN+IP6_NAT aktif, CFS_BANDWIDTH/PIDS nonaktif"
-          # Gate 2: banner uname patok sublevel proven (suffix commit bebas)
-          BANNER=$(strings out/arch/arm64/boot/Image | grep -m1 'Linux version')
-          echo "Banner: ${BANNER}"
-          echo "${BANNER}" | grep -q '6\.1\.138-android14-11' \
-            || { echo "::error::banner uname menyimpang dari patok 6.1.138-android14-11"; exit 1; }
-          # Gate 3: catat sha256 Image vs baseline proven (informatif — dengan
-          # plumbing tanpa profil, codegen identik diharapkan; dwarf hanya
-          # menyentuh section debug yang di-strip dari Image)
-          SHA=$(sha256sum out/arch/arm64/boot/Image | awk '{print $1}')
-          echo "Image sha256 : ${SHA}"
-          echo "Baseline     : ${BASELINE_IMAGE_SHA}"
-          if [ "${SHA}" = "${BASELINE_IMAGE_SHA}" ]; then
-            echo "Gate 3: Image IDENTIK baseline proven — nol drift codegen"
-            echo "IMAGE_MATCH_BASELINE=true" >> "$GITHUB_ENV"
-          else
-            echo "Gate 3: Image BEDA dari baseline (dwarf/metadata — evaluasi manual)"
-            echo "IMAGE_MATCH_BASELINE=false" >> "$GITHUB_ENV"
-          fi
+          chmod +x scripts/ci/build-kernel.sh
+          bash -n scripts/ci/build-kernel.sh
+          scripts/ci/build-kernel.sh
 
-      - name: Package AnyKernel3 (artifact-only, TIDAK release)
-        run: |
-          DATE=$(date +%Y%m%d)
-          ZIPNAME="Peridot-Kernel-ACK-AutoFDO-KSUNext-${KERNELSU_VERSION}-SUSFS-${SUSFS_VERSION}-droidspaces-${DATE}.zip"
-          ZIPPATH="${GITHUB_WORKSPACE}/${ZIPNAME}"
-          echo "ZIPNAME=${ZIPNAME}" >> "$GITHUB_ENV"
-          echo "ZIPPATH=${ZIPPATH}" >> "$GITHUB_ENV"
-          cd anykernel
-          printf '%s\n' \
-            '# AnyKernel3 Ramdisk Mod Script' \
-            '# osm0sis @ xda-developers' \
-            '' \
-            '## AnyKernel setup' \
-            '# begin properties' \
-            "properties() { '" \
-            "kernel.string=Flavenz Kernel (ack-full+AutoFDO) by ZxAlif-ID" \
-            'do.devicecheck=1' \
-            'do.modules=0' \
-            'do.systemless=1' \
-            'do.cleanup=1' \
-            'do.cleanuponabort=0' \
-            'device.name1=peridot' \
-            'device.name2=peridot_global' \
-            "'; } # end properties" \
-            '' \
-            '## AnyKernel install' \
-            '# boot shell variables' \
-            'block=boot;' \
-            'is_slot_device=auto;' \
-            'ramdisk_compression=auto;' \
-            'patch_vbmeta_flag=auto;' \
-            'no_magisk_check=1;' \
-            '' \
-            '# import functions/variables and setup patching (DO NOT REMOVE)' \
-            '. tools/ak3-core.sh;' \
-            '' \
-            "ui_print \"Flashing Flavenz Kernel (ack-full+AutoFDO)...\";" \
-            'split_boot;' \
-            'flash_boot;' \
-            > anykernel.sh
-          cp ../kernel/out/arch/arm64/boot/Image ./Image
-          zip -r9 "${ZIPPATH}" . -x "*.git*" "LICENSE.txt" > /dev/null
-          [ -s "${ZIPPATH}" ] || { echo "::error::zip not created"; exit 1; }
-          ls -lh "${ZIPPATH}"
-
-      - name: Upload AutoFDO build artifacts
+      - name: Upload AutoFDO deliverable artifact
         uses: actions/upload-artifact@v4
         with:
-          name: peridot-ack-full-autofdo-${{ github.run_id }}
+          name: Flavenz-Peridot-ack-clean-autofdo-${{ env.RELEASE_VERSION }}-${{ env.RELEASEDATE }}
           path: |
-            Peridot-Kernel-ACK-AutoFDO-*.zip
+            dist/Flavenz-Peridot-*.zip
+            dist/Flavenz-Peridot-*-Image
+            dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
 
-      - name: Upload debug artifacts (Image + config + build log)
+      - name: Upload AutoFDO debug artifact (vmlinux + gates + config)
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: autofdo-debug-${{ github.run_id }}
           path: |
-            kernel/out/arch/arm64/boot/Image
+            dist/kabi-gate.log
+            dist/config.txt
+            dist/build-summary.txt
+            dist/build.log
             kernel/out/vmlinux
             kernel/out/.config
           if-no-files-found: warn
           retention-days: 14
 
   prerelease:
-    name: Publish AutoFDO prerelease (Flavenz-YYYYMMDD-afdo)
+    name: Publish AutoFDO prerelease
     needs: [build]
-    # Opsi (a) keputusan user 2026-09-13: dua jalur release — tag Flavenz-YYYYMMDD
-    # (stabil proven, dari build-droidspaces.yml) + tag Flavenz-YYYYMMDD-afdo
-    # (prerelease pengembangan, dari sini). Prerelease TIDAK PERNAH jadi "Latest"
-    # (--prerelease; pola Theettam: compile-verified != boot-tested).
-    # Skip saat dispatch = run konversi profil (perfdata_urls terisi) — jangan
-    # timpa zip harian dengan build plumbing-only.
     if: ${{ !cancelled() && needs.build.result == 'success' && github.event.inputs.perfdata_urls == '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: write
     steps:
-      - name: Download built zip
+      - name: Download AutoFDO deliverable artifact
         uses: actions/download-artifact@v4
         with:
+          pattern: Flavenz-Peridot-ack-clean-autofdo-*
           path: artifacts
           merge-multiple: true
 
       - name: Publish prerelease
         env:
           GH_TOKEN: ${{ github.token }}
+          IN_VERSION: ${{ github.event.inputs.release_version }}
           PROFILE_URL: ${{ github.event.inputs.profile_url }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
           cd artifacts
           ls -lh
-          ZIP=$(ls Peridot-Kernel-ACK-AutoFDO-*-droidspaces-*.zip | head -n1)
-          DATE=$(echo "${ZIP}" | grep -oE '[0-9]{8}' | tail -n1)
-          TAG="Flavenz-${DATE}-afdo"
-          sha256sum "${ZIP}" > SHA256SUMS.txt
+          [ -f SHA256SUMS.txt ] || { echo "::error::SHA256SUMS.txt missing"; exit 1; }
+          sha256sum -c SHA256SUMS.txt
+
+          ZIP=$(find . -maxdepth 1 -name 'Flavenz-Peridot-*.zip' -printf '%f\n' | head -n1)
+          IMG=$(find . -maxdepth 1 -name 'Flavenz-Peridot-*-Image' -printf '%f\n' | head -n1)
+          [ -n "${ZIP}" ] && [ -n "${IMG}" ] || { echo "::error::Missing zip or raw Image in artifacts"; exit 1; }
+          unzip -t "${ZIP}" >/dev/null
+
+          VER=$(printf '%s' "${IN_VERSION}" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+          DATE=$(printf '%s' "${ZIP}" | grep -oE '[0-9]{8}' | tail -n1)
+          TAG="v${VER}-afdo.${DATE}"
+
           if [ -n "${PROFILE_URL}" ]; then
-            MODE="AutoFDO final — profil device terpasang (CLANG_AUTOFDO_PROFILE)"
+            MODE="AutoFDO final (CLANG_AUTOFDO_PROFILE applied)"
           else
-            MODE="plumbing-only — tanpa profil (metadata dwarf/fs-discriminator saja, belum ada tuning performa)"
+            MODE="AutoFDO plumbing-only (DWARF/fs-discriminator for profile collection)"
           fi
+
           {
-            echo "## Flavenz Kernel AutoFDO (prerelease pengembangan) — ${DATE}"
-            echo ""
-            echo "Mode build: ${MODE}"
-            echo ""
-            echo "- Base: ACK android14-6.1 @ \`0c3d559bcd85\` + defconfig Mohithash + KSU Next \`${KERNELSU_VERSION}\` + SUSFS \`${SUSFS_VERSION}\` + Droidspaces"
-            echo "- AutoFDO: backport upstream \`315ad8780a\` (P1 plumbing)"
-            echo "- Banner uname tetap pola proven \`6.1.138-android14-11\` (anti-deteksi utuh)"
-            echo ""
-            echo "### Peringatan (WAJIB dibaca)"
-            echo "> COMPILE-VERIFIED != BOOT-TESTED. Zip ini belum tentu pernah di-boot."
-            echo "> WAJIB uji via \`fastboot boot fla-boot.img\` (RAM-only) sebelum flash."
-            echo "> Kasus Guidix 2026-09-13: jangan flash build belum-teruji langsung."
-            echo "> Backup boot & init_boot dulu. Project pribadi, AS-IS tanpa garansi."
-            echo ""
-            echo "Versi stabil proven: tag \`Flavenz-${DATE}\` (tanpa AutoFDO)."
-            echo ""
-            echo "CI run: ${RUN_URL}"
+            printf '%s\n' "## Flavenz Kernel Peridot ${TAG} (ack-clean + AutoFDO)"
+            printf '%s\n' ""
+            printf '%s\n' "> **Hobby Project · No Dedicated Testers · Compile-Verified != Boot-Tested**"
+            printf '%s\n' "> Experimental AutoFDO prerelease. Test with \`fastboot boot\` (RAM-only) and back up \`boot\` + \`init_boot\` before flashing."
+            printf '%s\n' ""
+            printf '%s\n' "- Mode: ${MODE}"
+            printf '%s\n' "- Base: Pure Stock ACK \`6.1.138-android14-11\` (\`0c3d559bcd85\`) + Droidspaces kABI-safe support"
+            printf '%s\n' "- Clean kernel policy: NO KernelSU-Next, NO SUSFS, NO out-of-tree scheduler/TCP/wakelock tweaks"
+            printf '%s\n' "- \`init_boot\` LKM guidance: flashes \`boot\` only; patch \`init_boot.img\` separately if using LKM root"
+            printf '%s\n' "- Verify checksums: \`sha256sum -c SHA256SUMS.txt\`"
+            printf '%s\n' ""
+            printf '%s\n' "CI run: ${RUN_URL}"
           } > body.md
+
           if gh release view "${TAG}" -R "${GITHUB_REPOSITORY}" > /dev/null 2>&1; then
-            echo "Release ${TAG} sudah ada — hapus dulu (idempotent)"
+            echo "Release ${TAG} already exists; deleting to recreate"
             gh release delete "${TAG}" -R "${GITHUB_REPOSITORY}" --yes --cleanup-tag
           fi
+
           gh release create "${TAG}" \
             -R "${GITHUB_REPOSITORY}" \
             --prerelease \
+            --latest=false \
             --target "${GITHUB_SHA}" \
-            --title "Flavenz Kernel Peridot AutoFDO — ${TAG}" \
+            --title "Flavenz Kernel Peridot ${TAG} (ack-clean AutoFDO)" \
             --notes-file body.md \
-            "${ZIP}" SHA256SUMS.txt
-          echo "=== prerelease terbit ==="
-          # isLatest TIDAK ada di field gh release view (run 34745536291 merah
-          # padahal release terbit) — cukup name/tag/prerelease/assets
+            "${ZIP}" "${IMG}" SHA256SUMS.txt
+
           gh release view "${TAG}" -R "${GITHUB_REPOSITORY}" --json name,tagName,isPrerelease,assets \
             --jq '"\(.name) [\(.tagName)] prerelease=\(.isPrerelease) assets: " + ([.assets[].name] | join(", "))'
 
   convert-profile:
-    # Konversi profil device -> kernel.afdo (riset § 9.4-3, gap § 9.5-2).
-    # Input perfdata_urls = URL raw perf.data TERGABUNG ";": <anchor>;<seg1>;<seg2>;...
-    # (profile_url TETAP khusus kernel.afdo utk build final — jangan dicampur.)
-    # Input-1 WAJIB anchor (mini perf.data dgn 1 MMAP [kernel.kallsyms]; _text &
-    # len diekstrak darinya). PROVEN run 34889560179: ';' multi-profile di
-    # create_llvm_prof v0.30.1 HANYA untuk --format=propeller (create_llvm_prof.cc:247)
-    # -> jalur benar: patch MMAP sintetis ke TIAP segmen (device kptr=2 = nol MMAP
-    # kernel, riset § 9.3-3), konversi per-file, merge via llvm-profdata.
     name: Convert device profile to kernel.afdo
     needs: [build]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     if: ${{ github.event.inputs.perfdata_urls != '' }}
     steps:
-      - name: Checkout (patcher script)
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Download create_llvm_prof (x86_64, v0.30.1)
@@ -507,7 +217,7 @@ jobs:
           CLP=$(find bin -type f -name 'create_llvm_prof*' | head -n1)
           echo "CLP=${CLP}" >> "$GITHUB_ENV"
 
-      - name: Install llvm-profdata (merge afdo)
+      - name: Install llvm-profdata
         run: |
           set -euo pipefail
           sudo apt-get update -qq
@@ -519,7 +229,7 @@ jobs:
           PERFDATA_URLS: ${{ github.event.inputs.perfdata_urls }}
         run: |
           set -euo pipefail
-          [ -n "${PERFDATA_URLS}" ] || { echo "::error::perfdata_urls kosong"; exit 1; }
+          [ -n "${PERFDATA_URLS}" ] || { echo "::error::perfdata_urls is empty"; exit 1; }
           mkdir -p prof patched
           i=0
           IFS=';' read -ra URLS <<< "${PERFDATA_URLS}"
@@ -530,7 +240,7 @@ jobs:
           done
           ls -lh prof/
 
-      - name: Download vmlinux (dari build job run ini)
+      - name: Download vmlinux from build job
         uses: actions/download-artifact@v4
         with:
           name: autofdo-debug-${{ github.run_id }}
@@ -540,18 +250,15 @@ jobs:
         run: |
           set -euo pipefail
           VMLINUX=$(find vmlinux-dir -name vmlinux -type f | head -n1)
-          [ -n "${VMLINUX}" ] || { echo "::error::vmlinux tidak ada di artifact autofdo-debug"; exit 1; }
+          [ -n "${VMLINUX}" ] || { echo "::error::vmlinux missing from autofdo-debug artifact"; exit 1; }
           ls -lh "${VMLINUX}"
-          # geometri anchor dari input-1 (MMAP event pertama)
-          GEO=$(python3 -c "import struct; b=open('prof/in1.data','rb').read(2048); h=struct.unpack_from('<Q9Q',b,8); d=h[4]; t,m,s=struct.unpack_from('<IHH',b,d); assert t in (1,10), 'input-1 bukan anchor MMAP/MMAP2 t=%d'%t; a,l,p=struct.unpack_from('<QQQ',b,d+16); print(hex(a),hex(l))")
-          read TEXT KLEN <<< "${GEO}"
+          GEO=$(python3 -c "import struct; b=open('prof/in1.data','rb').read(2048); h=struct.unpack_from('<Q9Q',b,8); d=h[4]; t,m,s=struct.unpack_from('<IHH',b,d); assert t in (1,10), 'input-1 not MMAP/MMAP2 t=%d'%t; a,l,p=struct.unpack_from('<QQQ',b,d+16); print(hex(a),hex(l))")
+          read -r TEXT KLEN <<< "${GEO}"
           echo "anchor geometry: _text=${TEXT} len=${KLEN}"
-          # patch MMAP sintetis ke tiap segmen (input-1 = anchor, tak perlu patch)
           n=$(ls prof/in*.data | wc -l)
           for j in $(seq 2 "${n}"); do
             python3 scripts/ci/patch_kernel_mmap.py "prof/in$j.data" "patched/in$j.data" "$TEXT" "$KLEN"
           done
-          # konversi per file ter-patch (extbinary = satu file per invokasi)
           for j in $(seq 2 "${n}"); do
             echo "=== convert seg $j ==="
             "${CLP}" \
@@ -564,12 +271,11 @@ jobs:
               --out="patched/out$j.afdo" \
               --prof_sym_list=false
             ls -lh "patched/out$j.afdo"
-            [ -s "patched/out$j.afdo" ] || { echo "::error::out$j.afdo kosong"; exit 1; }
+            [ -s "patched/out$j.afdo" ] || { echo "::error::out$j.afdo is empty"; exit 1; }
           done
-          # merge semua profil sample extbinary -> kernel.afdo
           llvm-profdata merge --sample --extbinary --output=kernel.afdo patched/out*.afdo
           ls -lh kernel.afdo
-          [ -s kernel.afdo ] || { echo "::error::kernel.afdo kosong"; exit 1; }
+          [ -s kernel.afdo ] || { echo "::error::kernel.afdo is empty"; exit 1; }
 
       - name: Upload kernel.afdo
         uses: actions/upload-artifact@v4

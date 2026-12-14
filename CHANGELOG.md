@@ -1,8 +1,57 @@
 # Changelog
 
-All notable changes to this repository. Build releases are tagged
-`Flavenz-YYYYMMDD` — see [Releases](https://github.com/ZxAlif-ID/Flavenz-Kernel-Peridot/releases).
+All notable changes to this repository.
+Starting with **v2.0.0**, releases follow [Semantic Versioning 2.0.0](https://semver.org/) (`vMAJOR.MINOR.PATCH[-rc.N|-afdo.N]`).
+Legacy **v1 (`ack-full`)** releases remain archived under `Flavenz-YYYYMMDD` tags — see [Releases](https://github.com/ZxAlif-ID/Flavenz-Kernel-Peridot/releases).
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+## [2.0.0] - 2026-12-14
+### Changed
+- **Architecture pivot to `ack-clean` + Droidspaces-only**: removed in-kernel
+  KernelSU Next and SUSFS (`v2.3.0`) patches from the `boot` kernel image.
+  Flavenz v2 now ships a pure, stock-aligned GKI 6.1 (`6.1.138-android14-11` @
+  `0c3d559bcd85`) `boot` image (`schedutil`/`sugov`, zero scheduler/TCP bloat)
+  that is **`init_boot`-agnostic** and multi-ROM ready (**HyperOS**,
+  **FlymeAIOS 12.6**, **ColorOS**, **AOSP**). Users can run stock non-root
+  `init_boot` + an external Kernel Manager or patch `init_boot` independently
+  with an LKM root solution (BakaSU, KernelSU LKM, Magisk).
+- **Unified CI & vendored build inputs**: decoupled runtime builds from
+  external Mohithash branch clones by vendoring base defconfigs/fragments in
+  `configs/`, vendoring `patches/001.GKI-below-6.12-fix_sysvipc_kabi_6_7_8.patch`,
+  and centralizing pins and build logic in `scripts/ci/pins.env` and
+  `scripts/ci/build-kernel.sh`.
+- **SemVer 2.0.0 & prerelease safety**: migrated release tags from
+  `Flavenz-YYYYMMDD` to `vMAJOR.MINOR.PATCH[-rc.N|-afdo.N]` and standardized
+  deliverables to `Flavenz-Peridot-v<VER>-ack-clean-gki6.1.138-droidspaces-<DATE>.zip`,
+  raw `Flavenz-Peridot-v<VER>-ack-clean-gki6.1.138-Image`, and `SHA256SUMS.txt`.
+  Release workflows default to `--prerelease` (`compile-verified != boot-tested`)
+  until verified on-device.
+- **Documentation & tooling overhaul**: standardized `README.md` / `README.id.md`
+  and `docs/kernel-context.md` / `docs/kernel-context.en.md` (with hobby/no-tester
+  transparency warnings, `boot` vs `init_boot` safety rules, and full Droidspaces
+  kABI matrix), updated `CITATION.cff`, `CONTRIBUTING.md`, `SECURITY.md`, and
+  `.github/ISSUE_TEMPLATE/*`, marked `docs/index.html` as a historical `v1`
+  (`ack-full`) reference, and updated `flavenz_tools.sh` for v2 SemVer releases
+  and Zero-Leak `$HOME` path handling.
+
+### Fixed
+- **kABI bootloop prevention (`2026-10-17` lesson)**: added strict CI config
+  hard-gates blocking `CONFIG_CFS_BANDWIDTH`, `CONFIG_CGROUP_PIDS`,
+  `CONFIG_CGROUP_DEVICE`, `CONFIG_BRIDGE_NETFILTER`, and `CONFIG_NF_TABLES` (as
+  well as any in-kernel `CONFIG_KSU*` or `CONFIG_BOEFFLA_WL_BLOCKER`), while
+  preserving stock-enabled `CONFIG_CGROUP_NET_PRIO=y` (kABI-safe GKI default)
+  and keeping fail-hard application of the SYSVIPC kABI relocation patch
+  (`patches/001.GKI-below-6.12-fix_sysvipc_kabi_6_7_8.patch`).
+
+### Removed
+- Removed in-kernel `KernelSU-Next` and `patches/susfs/` integration from
+  active `v2` builds (archived in `v1` history).
+
+---
+
+## Legacy `v1` (`ack-full`) Archive
 
 ## [2026-09-15] — SUSFS actually enabled for the first time
 ### Fixed

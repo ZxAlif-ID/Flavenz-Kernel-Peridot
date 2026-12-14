@@ -2,15 +2,14 @@
 
 <div align="center">
 
-[![Kernel Version](https://img.shields.io/badge/Kernel-6.1.138-blue.svg)](https://kernel.org)
-[![Android](https://img.shields.io/badge/Android-14%2F15%2F16-green.svg)](https://android.com)
-[![Device](https://img.shields.io/badge/Device-Xiaomi%20POCO%20F6%20%2F%20Redmi%20Turbo%203-orange.svg)](https://www.gsmarena.com/xiaomi_poco_f6-12940.php)
-[![KSUNext](https://img.shields.io/badge/KSUNext-5dfc3359-purple.svg)](https://github.com/KernelSU/KernelSU)
-[![SUSFS](https://img.shields.io/badge/SUSFS-v2.3.0-red.svg)](https://github.com/simonpunk/susfs4ksu)
-[![License](https://img.shields.io/badge/License-GPLv2-yellow.svg)](LICENSE)
+[![Kernel Version](https://img.shields.io/badge/Kernel-6.1.138--android14--11-blue.svg)](https://kernel.org)
+[![Multi-ROM](https://img.shields.io/badge/Multi--ROM-HyperOS%20%C2%B7%20FlymeAIOS%20%C2%B7%20ColorOS%20%C2%B7%20AOSP-green.svg)](https://android.com)
+[![Variant](https://img.shields.io/badge/Variant-ack--clean-teal.svg)](#overview)
+[![Droidspaces](https://img.shields.io/badge/Droidspaces-kABI--Safe-purple.svg)](#droidspaces-kabi-safety-matrix)
+[![License](https://img.shields.io/badge/License-GPL--2.0-yellow.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/ZxAlif-ID/Flavenz-Kernel-Peridot?logo=github)](https://github.com/ZxAlif-ID/Flavenz-Kernel-Peridot/releases/latest)
 
-*High-Performance, Clean GKI Custom Kernel engineered for Maximum Gaming Stability, KernelSU Next, SUSFS Root Concealment, and Native Droidspaces Container Support.*
+*Clean, stock-aligned GKI 6.1 (`ack-clean`) kernel for `peridot` — engineered for multi-ROM stability, `init_boot`-agnostic root freedom, and kABI-safe Droidspaces container support.*
 
 **🌐 Language / Bahasa: [English](README.md) | [Bahasa Indonesia](README.id.md)**
 
@@ -18,32 +17,91 @@
 
 ---
 
-## 🌟 Overview
-
-**Flavenz Kernel** is a custom kernel for the **Xiaomi POCO F6 / Redmi Turbo 3** (`peridot`), powered by the Qualcomm Snapdragon 8s Gen 3 (SM8635) chipset.
-
-It is built from a single GitHub Actions pipeline in one flavor:
-
-| Flavor | Base | Description |
-|---|---|---|
-| **ack-full** | ACK `android14-6.1-lts` @ `0c3d559bcd85` + defconfigs from `Mohithash/kernel_xiaomi_sm8635` branch `17` | Pure Android Common Kernel |
-
-> The former **guidix-full** flavor (GuidixX 16.2 base) was **removed on 2026-09-13**: it
-> bootlooped on-device (see `logs/recovery_20260913.log`). The `ack-full` flavor is the
-> boot-verified one.
-
-Unlike kernels bloated with experimental, unstable patches (BORE, ADIOS, or unnecessary CPU schedulers), Flavenz Kernel stays clean. It prioritizes pure gaming throughput, thermal efficiency, rock-solid stability, and advanced container/root capabilities without compromising stock reliability.
+> [!WARNING]
+> **Hobby Project & Safety Notice (Read Before Flashing)**
+> - **Solo hobby project — NO dedicated tester team and NO SLA.** Every build is maintained best-effort by a single developer.
+> - **CI prereleases (`v*-rc.N`, `v*-afdo.N`) are compile-verified ONLY — NOT boot-tested.** A release is promoted to `Latest` stable (`vMAJOR.MINOR.PATCH`) only after on-device verification.
+> - **Test RAM-only first:** Use `fastboot boot` with `fla-boot-*.img` (from the Boot-Test Image workflow) before flashing to partitions; a failed RAM boot recovers cleanly on reboot.
+> - **Always back up `boot` and `init_boot`** before flashing anything.
 
 ---
 
-## 🔥 Key Features
+## 🌟 Overview
 
-- **GKI 6.1 Base**: `6.1.138-android14-11` — stock-compatible, pure GKI.
-- **KernelSU Next (5dfc3359)**: Integrated root solution (pershoot `dev-susfs` branch — SUSFS hooks built-in) via init_boot (GKI mode).
-- **SUSFS (v2.3.0)**: Advanced root hiding and mount point concealment, ensuring seamless banking and integrity app compatibility.
-- **Native Droidspaces Support**: Full containerization enablement (`CONFIG_PID_NS`, `CONFIG_IPC_NS`, `CONFIG_SYSVIPC` with kABI relocation patch for GKI 6.1) for running isolated gaming environments.
-- **Zero Bloat Policy**: Free from unnecessary third-party schedulers or unstable patches that cause random reboots or thermal throttling.
-- **ThinLTO + KALLSYMS**: Optimized compilation with Clang for sustained performance.
+**Flavenz Kernel** is a clean GKI 6.1 custom kernel for the **Xiaomi POCO F6 / Redmi Turbo 3** (`peridot`), powered by the Qualcomm Snapdragon 8s Gen 3 (`SM8635`) chipset.
+
+Starting with **v2.0.0**, Flavenz Kernel pivots to a single, pure **`ack-clean`** architecture:
+
+| Variant | Base | Philosophy |
+|---|---|---|
+| **`ack-clean`** (v2.0.0+) | Pure ACK `android14-6.1-lts` @ `0c3d559bcd85` (`6.1.138-android14-11`) + `configs/flavenz-droidspaces.fragment` | Stock-aligned `schedutil` + `sugov`, Droidspaces (`kABI-safe`) only, **zero** in-kernel root/hiding patches, **zero** scheduler/TCP tweaks |
+
+- **Zero Bloat Policy:** No experimental schedulers (`BORE`, `ADIOS`), no `BBRv3`/`CAKE`/`MGLRU`/`TEO` patches, and no third-party wake-lock blockers (`BOEFFLA_WL_BLOCKER`).
+- **Historical Context:**
+  - The legacy **`guidix-full`** flavor (GuidixX 16.2 base) was **removed on 2026-09-13** after an on-device bootloop (`logs/recovery_20260913.log`).
+  - The **`v1 ack-full`** series (which bundled in-kernel `KernelSU-Next` + `SUSFS`) is **archived** in favor of `v2 ack-clean`.
+
+---
+
+## 🧩 Multi-ROM & `boot` vs `init_boot` Architecture
+
+Flavenz `v2.0.0` (`ack-clean`) decouples the GKI kernel (`boot`) from ROM-specific ramdisks and root solutions (`init_boot`):
+
+| Partition | What Flavenz `ack-clean` Does | User Choice |
+|---|---|---|
+| **`boot`** | Replaced by AnyKernel3 (`block=boot`, `is_slot_device=auto`) with clean Flavenz `6.1.138-android14-11` `Image` + Droidspaces namespaces (`schedutil`/`sugov`) | Same clean `boot` image works across **HyperOS**, **FlymeAIOS 12.6**, **ColorOS**, and **AOSP** (Android 14/15/16) |
+| **`init_boot`** | **Untouched** by AnyKernel3 (`init_boot`-agnostic) | Keep **stock non-root `init_boot`** (+ external Kernel Manager) **OR** patch your ROM's own `init_boot` with an **LKM root** (**BakaSU**, **KernelSU LKM**, **Magisk**) |
+
+> [!CAUTION]
+> **NEVER cross-flash `init_boot` from a different ROM or build!**
+> Always keep or patch the `init_boot.img` extracted from the **exact ROM** currently installed on your device. Cross-flashing `init_boot` causes bootloops or broken system services regardless of kernel compatibility.
+
+---
+
+## 🛡️ Droidspaces kABI Safety Matrix
+
+GKI 6.1 enforces strict Kernel ABI (kABI) compatibility with Xiaomi's `vendor_dlkm` modules. Flavenz `v2.0.0` enforces both positive enablement and **hard-fail CI blocklists** so kABI-breaking options can never slip into a build:
+
+### Enabled (kABI-Safe)
+
+| Configs | Purpose |
+|---|---|
+| `CONFIG_SYSVIPC=y` | Mandatory System V IPC + GKI 6.1 kABI relocation patch (`ANDROID_KABI_RESERVE` slots 6/7/8) |
+| `CONFIG_PID_NS=y`, `CONFIG_IPC_NS=y`, `CONFIG_USER_NS=y`, `CONFIG_NET_NS=y`, `CONFIG_UTS_NS=y` | Full Linux namespace isolation for Droidspaces / containers |
+| `CONFIG_POSIX_MQUEUE=y`, `CONFIG_DEVTMPFS=y`, `CONFIG_DEVTMPFS_MOUNT=y` | Container IPC queues & device node management |
+| `CONFIG_TMPFS_POSIX_ACL=y`, `CONFIG_TMPFS_XATTR=y`, `CONFIG_NETFILTER_XT_MATCH_ADDRTYPE=y`, `CONFIG_NETFILTER_XT_MATCH_CONNBYTES=y` | Container filesystem attributes & netfilter match support |
+| `CONFIG_MACVLAN=y`, `CONFIG_IP6_NF_NAT=y`, `CONFIG_IP6_NF_TARGET_MASQUERADE=y`, `CONFIG_CGROUP_NET_PRIO=y` | kABI-safe container virtual NIC, IPv6 NAT & stock GKI net_prio cgroup |
+| `CONFIG_LTO=y`, `CONFIG_LTO_CLANG=y`, `CONFIG_LTO_CLANG_THIN=y`, `CONFIG_KALLSYMS=y`, `CONFIG_KALLSYMS_ALL=y` | ThinLTO optimization & full kernel symbol table |
+
+### Hard-Blocked (Bootloop / Policy Gate)
+
+| Config | Status | Reason |
+|---|---|---|
+| `CONFIG_CFS_BANDWIDTH` | **HARD-BLOCKED** | Modifies `task_struct` / `cfs_rq` layout → breaks `vendor_dlkm` kABI → bootloop (`2026-10-17` incident) |
+| `CONFIG_CGROUP_PIDS` | **HARD-BLOCKED** | Modifies cgroup kABI layout → bootloop on `peridot` (`2026-10-17` incident) |
+| `CONFIG_CGROUP_DEVICE` | **HARD-BLOCKED** | Known bootloop trigger on SM8635 `peridot` GKI |
+| `CONFIG_BRIDGE_NETFILTER` | **HARD-BLOCKED** | Bridge netfilter hook kABI / bootloop risk |
+| `CONFIG_NF_TABLES` | **HARD-BLOCKED** | Incompatible with `peridot` vendor modules → bootloop risk |
+| `CONFIG_KSU*`, `CONFIG_BOEFFLA_WL_BLOCKER` | **HARD-BLOCKED** | Blocked in `ack-clean` to keep `boot` pure and `init_boot`-agnostic |
+
+---
+
+## 🏷️ Versioning & Release Channels (SemVer 2.0.0)
+
+Starting with **v2.0.0**, all tags and release assets follow **SemVer 2.0.0**:
+
+| Channel | Tag Format | GitHub Release Flag | Meaning |
+|---|---|---|---|
+| **Stable** | `vMAJOR.MINOR.PATCH` (e.g. `v2.0.0`) | `Latest` (`prerelease=false`) | Promoted **only** after on-device boot verification |
+| **Release Candidate** | `vMAJOR.MINOR.PATCH-rc.N` (e.g. `v2.0.0-rc.1`) | `Pre-release` (`--prerelease`) | Compile-verified CI build; **NOT boot-tested** |
+| **AutoFDO** | `vMAJOR.MINOR.PATCH-afdo.N` (e.g. `v2.0.0-afdo.1`) | `Pre-release` (`--prerelease`) | AutoFDO plumbing/profiled build; **NOT boot-tested** |
+
+### Standard v2 Release Assets
+- `Flavenz-Peridot-v<VER>-ack-clean-gki6.1.138-droidspaces-<DATE>.zip` — AnyKernel3 flashable zip (`boot` only, no nested zip; AutoFDO builds use `Flavenz-Peridot-v<VER>-ack-clean-autofdo-gki6.1.138-droidspaces-<DATE>.zip`)
+- `Flavenz-Peridot-v<VER>-ack-clean-gki6.1.138-Image` — Raw kernel `Image` for `fastboot boot` testing or custom repacking
+- `SHA256SUMS.txt` — SHA-256 checksums for all release assets
+
+> **Legacy `v1` Archive (`Flavenz-2026*`):** Older `v1 ack-full` releases (e.g. `Flavenz-20260910`, `Flavenz-20261016`, `Flavenz-20261017-afdo`) used date-based tags and `Peridot-Kernel-ACK-*.zip` naming with in-kernel `KSU-Next` + `SUSFS`. They remain archived in [Releases](https://github.com/ZxAlif-ID/Flavenz-Kernel-Peridot/releases) for historical reference.
 
 ---
 
@@ -52,32 +110,73 @@ Unlike kernels bloated with experimental, unstable patches (BORE, ADIOS, or unne
 ```tree
 Flavenz-Kernel-Peridot/
 ├── .github/
-│   ├── ISSUE_TEMPLATE/              # Bug report + feature request templates
-│   └── workflows/
-│       ├── build-droidspaces.yml    # Build kernel ACK, single flavor (workflow_dispatch)
-│       └── compare-kernel-zips.yml  # One-shot zip comparison (template vs release vs upstream)
-├── anykernel/                        # Vendored AnyKernel3 tree (workflow regenerates anykernel.sh per-flavor at package time)
+│   ├── ISSUE_TEMPLATE/              # Bug report & feature request templates
+│   └── workflows/                   # CI build, AutoFDO, boot-test image, patch & verification workflows
+├── anykernel/                       # Vendored AnyKernel3 tree (boot=auto, OrangeFox bootconfig fix)
+├── configs/
+│   └── flavenz-droidspaces.fragment # Audited Droidspaces kABI-safe fragment (stock ACK gki_defconfig base)
 ├── docs/
-│   ├── kernel-context.md             # Technical documentation & error log (Bahasa Indonesia, canonical)
-│   ├── kernel-context.en.md          # English translation (keep both in sync)
 │   ├── benchmark/
-│   │   └── benchmark-ack.md          # ack-full AnTuTu benchmark data (EN + ID)
-│   └── index.html                    # GitHub Pages landing (live benchmark report)
+│   │   └── benchmark-ack.md         # Historical v1 (ack-full) AnTuTu benchmark data (EN + ID)
+│   ├── index.html                   # GitHub Pages landing (Historical v1 benchmark report)
+│   ├── kernel-context.md            # Technical documentation & error log (Bahasa Indonesia, canonical)
+│   ├── kernel-context.en.md         # English translation (synced with canonical ID)
+│   └── perf_analysis.md             # Device performance/thermal profiling notes
+├── logs/                            # Recovery & zip comparison logs (incl. recovery_20260913.log)
 ├── media/
-│   └── ack-build-kernel/             # Benchmark HTML report + screenshots
-├── CITATION.cff / CODE_OF_CONDUCT.md / CONTRIBUTING.md / SECURITY.md
-├── CHANGELOG.md / LICENSE / README.md / README.id.md
+│   └── ack-build-kernel/            # Historical v1 benchmark HTML report & screenshots
+├── modules/                         # Companion performance tuning module (optional for rooted users)
+├── patches/
+│   ├── 001.GKI-below-6.12-fix_sysvipc_kabi_6_7_8.patch
+│   └── 0001-kbuild-Add-AutoFDO-support-for-Clang-build-ACK-6.1.patch
+├── scripts/
+│   └── ci/
+│       ├── pins.env                 # Pinned ACK commit, Neutron Clang & antman checksums
+│       ├── build-kernel.sh          # Shared CI & local ack-clean build script + kABI gates
+│       ├── build-boot-image.sh      # Repacks Image into fla-boot-*.img for RAM-only fastboot test
+│       └── patch_kernel_mmap.py     # Synthetic MMAP patcher for AutoFDO perf.data conversion
+├── template/                        # Reference AK3 template zip
+├── flavenz_tools.sh                 # On-device CLI helper (dashboard, AutoFDO prof, dynamic GitHub DL)
+├── flavenz_diag.sh                  # On-device diagnostic dump script
+├── flavenz_perf.sh                  # Companion userspace perf tuning script
+├── CHANGELOG.md / CITATION.cff / CODE_OF_CONDUCT.md / CONTRIBUTING.md
+├── LICENSE / README.md / README.id.md / SECURITY.md
 ```
 
-> Kernel sources and build toolchains are **not** stored in this repo — they are fetched by the workflow at build time (kernel sources per flavor, Neutron Clang, KernelSU Next, SUSFS). AnyKernel3 is vendored in `anykernel/`.
+> Upstream ACK sources (`android14-6.1-lts` @ `0c3d559bcd85`) and Neutron Clang are fetched and checksum-verified at build time; `configs/`, `patches/`, and `anykernel/` are vendored directly in this repo for deterministic builds.
 
 ---
 
-## 📊 Benchmarks
+## 📦 Downloads & Flashing
 
-Real-world results of the **ack-full** build (flashed directly from the release zip, verified stable):
+### 1. Download & Verify Integrity
+1. Open **[GitHub Releases](https://github.com/ZxAlif-ID/Flavenz-Kernel-Peridot/releases)** (or use `flavenz_tools.sh` on-device).
+2. Prefer a **Stable (`vMAJOR.MINOR.PATCH`)** release for daily use; prereleases (`-rc.N` / `-afdo.N`) are compile-verified only.
+3. Download `Flavenz-Peridot-v<VER>-ack-clean-gki6.1.138-droidspaces-<DATE>.zip` and `SHA256SUMS.txt`.
+4. Verify integrity: `sha256sum -c SHA256SUMS.txt`.
 
-| AnTuTu V12.0.1 | No cooler | Active cooler | Δ |
+### 2. Recommended: RAM-Only Boot Test (`fastboot boot`)
+Before flashing permanently—especially for `-rc.N` or `-afdo.N` prereleases—test via `fla-boot-*.img` (generated by the Boot-Test Image workflow using your stock `boot.img` header):
+```bash
+fastboot boot fla-boot-<DATE>.img
+```
+This boots from RAM without modifying partitions; a reboot restores your previous kernel.
+
+### 3. Flash via Custom Recovery (`boot` only)
+1. Reboot to custom recovery (**OrangeFox**, **TWRP**, or **NEBULA**).
+2. **Back up `boot` and `init_boot` partitions** before proceeding.
+3. Flash `Flavenz-Peridot-v<VER>-ack-clean-gki6.1.138-droidspaces-<DATE>.zip` (flashes `boot` only; `init_boot` is untouched).
+4. Wipe Dalvik/Cache (optional) and reboot to System.
+5. *(Optional)* Keep stock non-root `init_boot`, or patch your ROM's own `init_boot` separately with your preferred LKM root (**BakaSU**, **KernelSU LKM**, or **Magisk**).
+
+---
+
+## 📊 Benchmarks — Historical Reference (`v1 ack-full`)
+
+> [!NOTE]
+> The AnTuTu V12.0.1 scores below are a **Historical Reference from `v1` (`ack-full`, release `Flavenz-20260910`)**. Dedicated **`v2` (`ack-clean`)** benchmarks will be published once `v2.0.0` is device-verified across target ROMs.
+
+| AnTuTu V12.0.1 (`v1 ack-full`) | No cooler | Active cooler | Δ |
 |---|---:|---:|---:|
 | **Total** | 1,644,070 | **1,813,737** | **+10.3%** |
 | CPU | 471,867 | 545,611 | +15.6% |
@@ -85,57 +184,18 @@ Real-world results of the **ack-full** build (flashed directly from the release 
 | Memory | 353,002 | 400,412 | +13.4% |
 | UX | 372,575 | 421,208 | +13.1% |
 
-Peak temperature: 40.3°C → 33.8°C with an active cooler (−6.5°C). Full breakdown,
-thermal/battery data and the live HTML report: **[docs/benchmark/benchmark-ack.md](docs/benchmark/benchmark-ack.md)**
-— interactive version: [media/ack-build-kernel/Antutu-Ack.html](media/ack-build-kernel/Antutu-Ack.html)
-(or the [GitHub Pages page](https://zxalif-id.github.io/Flavenz-Kernel-Peridot/)).
+Peak temperature: `40.3°C` → `33.8°C` with an active cooler (`−6.5°C`). Full historical breakdown: **[docs/benchmark/benchmark-ack.md](docs/benchmark/benchmark-ack.md)** · interactive HTML: **[media/ack-build-kernel/Antutu-Ack.html](media/ack-build-kernel/Antutu-Ack.html)** · **[GitHub Pages](https://zxalif-id.github.io/Flavenz-Kernel-Peridot/)**.
 
 ---
 
-## 📦 Downloads
+## ⚙️ Build Pipeline Highlights
 
-### GitHub Releases (recommended — single flashable zip, no nesting)
+- **Single Shared Build Script (`scripts/ci/build-kernel.sh` + `scripts/ci/pins.env`):** CI and local builds share identical pinned ACK commit (`0c3d559bcd85`), Neutron Clang (`30062026`) + `antman` SHA-256 verification, native ACK `gki_defconfig` + `configs/flavenz-droidspaces.fragment` (no external Mohithash clone needed since Xiaomi/QTI board drivers reside in ROM `vendor_dlkm`), Clang 23 `scripts/Makefile.extrawarn` warning suppressions, and kABI gates.
+- **ROM-Synced Build Timestamp (`rom_build_date`):** Derives `KBUILD_BUILD_TIMESTAMP` from the target ROM's `ro.build.date` / `ro.build.date.utc` so `uname -a` matches system build metadata (prevents Duck Detector build-time drift).
+- **OrangeFox Bootconfig Slot Fix:** Vendored `anykernel/` uses `block=boot` + `is_slot_device=auto` and patches `tools/ak3-core.sh` with `/system/bin/getprop` and `/proc/bootconfig` fallbacks.
+- **Prerelease Safety Gate:** Release workflows publish with `--prerelease` by default (`compile-verified != boot-tested`). Stable promotion (`vMAJOR.MINOR.PATCH`) rejects prerelease `-` suffixes and requires explicit confirmation.
 
-Every successful build automatically publishes a **GitHub Release** — stable builds as `Flavenz-YYYYMMDD`, AutoFDO experiments as a **prerelease** `Flavenz-YYYYMMDD-afdo` — containing:
-
-- `Peridot-Kernel-ACK-…-YYYYMMDD.zip` (ack-full) — raw flashable zip
-- `SHA256SUMS.txt` — checksums to verify integrity before flashing
-
-1. Go to **Releases**.
-2. Download **one** zip for the flavor you want — it is directly flashable, no extra extraction needed.
-3. (Optional) Verify: `sha256sum -c SHA256SUMS.txt`.
-
-### Actions artifacts (alternative)
-
-Zips are also uploaded as run artifacts (**Actions** → latest green run → Artifacts). Note: downloading an artifact from GitHub always wraps it in an extra outer zip (`<artifact>.zip` → extract → flashable zip inside), so prefer the Releases route.
-
-### Zip Naming
-
-- `Peridot-Kernel-ACK-KSUNext-5dfc3359-SUSFS-v2.3.0-droidspaces-YYYYMMDD.zip`
-
----
-
-## ⚙️ Flashing Instructions
-
-1. Download the `Peridot-Kernel-*.zip` artifact for your flavor.
-2. Reboot your device into a custom recovery (TWRP, OrangeFox, or NEBULA recovery).
-3. (Recommended) Take a backup of your current **boot** and **init_boot** partitions.
-4. Flash the zip file.
-5. Wipe Dalvik/Cache (optional).
-6. Reboot to System.
-
----
-
-## ⚙️ Build Pipeline
-
-This repository includes a fully automated GitHub Actions workflow (`.github/workflows/build-droidspaces.yml`):
-
-- Triggered manually via **workflow_dispatch** (Actions → Run workflow).
-- Matrix of **1 job**: `ack-full` (the former `guidix-full` flavor was removed on 2026-09-13 — bootloop on-device).
-- Steps: free disk space → install dependencies → setup Neutron Clang (with antman glibc patch) → clone kernel source per flavor → apply Droidspaces + ThinLTO configs → apply SYSVIPC kABI patch → setup KernelSU Next 5dfc3359 (pershoot dev-susfs, pinned commit) → setup SUSFS v2.3.0 (vendored patch, fail-hard) → build (`Image`, `Image.gz`, `dtbs`) with a **ROM-synced build timestamp** (`rom_build_date` input — keeps `uname -a` aligned with the ROM's build date so integrity checkers like Duck Detector report no drift) → package AnyKernel3 ZIP (vendored `anykernel/` tree + generated `anykernel.sh`) → upload artifact.
-- **Release job**: after the matrix job succeeds, a `release` job publishes the raw flashable zip + `SHA256SUMS.txt` to GitHub Releases (tag `Flavenz-YYYYMMDD`, or `Flavenz-YYYYMMDD-afdo` marked prerelease for AutoFDO runs) with full release notes — no zip-in-zip.
-
-See `docs/kernel-context.md` (or its [English translation](docs/kernel-context.en.md)) for the full technical breakdown and the error-fix log.
+See **[docs/kernel-context.md](docs/kernel-context.md)** (canonical ID) or **[docs/kernel-context.en.md](docs/kernel-context.en.md)** (EN) for the complete technical architecture and historical incident log.
 
 ---
 
@@ -143,51 +203,40 @@ See `docs/kernel-context.md` (or its [English translation](docs/kernel-context.e
 
 | Document | Language | Content |
 |---|---|---|
-| [README.id.md](README.id.md) | Bahasa Indonesia | Overview, downloads, flashing, build pipeline |
-| [docs/kernel-context.md](docs/kernel-context.md) | Bahasa Indonesia (canonical) | Device/kernel research, configs, error-fix log |
-| [docs/kernel-context.en.md](docs/kernel-context.en.md) | English | Translation of the above |
-| [docs/benchmark/benchmark-ack.md](docs/benchmark/benchmark-ack.md) | EN + ID | ack-full AnTuTu benchmark (data + method) |
-| [CHANGELOG.md](CHANGELOG.md) | English | Notable changes per release |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | EN + ID | How to report bugs & contribute |
-| [SECURITY.md](SECURITY.md) | EN + ID | Vulnerability reporting policy |
+| [README.id.md](README.id.md) | Bahasa Indonesia | Overview, safety notices, `boot`/`init_boot` guide, downloads |
+| [docs/kernel-context.md](docs/kernel-context.md) | Bahasa Indonesia (canonical) | v2.0.0 architecture, kABI matrix, CI gates, historical error log |
+| [docs/kernel-context.en.md](docs/kernel-context.en.md) | English | Full English translation of `docs/kernel-context.md` |
+| [docs/benchmark/benchmark-ack.md](docs/benchmark/benchmark-ack.md) | EN + ID | Historical `v1 ack-full` AnTuTu V12.0.1 benchmark data |
+| [docs/perf_analysis.md](docs/perf_analysis.md) | Bahasa Indonesia | Device performance & thermal profiling notes |
+| [CHANGELOG.md](CHANGELOG.md) | English | SemVer 2.0.0 & Keep a Changelog 1.1.0 release history |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | EN + ID | Issue reporting & PR guidelines |
+| [SECURITY.md](SECURITY.md) | EN + ID | Private vulnerability reporting policy |
 
 ---
 
 ## ⚠️ Disclaimer
 
 > [!IMPORTANT]
-> **This is a personal, non-commercial project.** It is provided **AS-IS**, with **no warranty of any kind**, express or implied.
+> **This is a solo hobby, non-commercial project.** It is provided **AS-IS**, with **no warranty of any kind**, express or implied, and **no dedicated tester team or SLA**.
 >
-> - **You are fully responsible for anything you do with these kernels.** Any mistakes, errors, malfunctions, data loss, or **damage to your device/system** (bootloop, hard brick, security incident, etc.) are **entirely at your own risk and responsibility**.
-> - **Security cannot be guaranteed.** The kernels have not been formally audited or verified as secure. Flash at your own discretion.
-> - Always take a full backup (boot, init_boot, and your data) before flashing anything.
-> - By downloading and flashing any of the artifacts or releases from this repository, you acknowledge and accept full responsibility for the outcome.
+> - **You are fully responsible for anything you do with these kernels.** Bootloops, soft/hard bricks, data loss, or system instability are **entirely at your own risk**.
+> - **Security is not formally audited or guaranteed.** Flash at your own discretion.
+> - Always back up both **`boot`** and **`init_boot`** (plus your personal data) before flashing, and test prereleases via `fastboot boot` RAM-only first.
 
 ---
 
 ## 🤝 Credits & Acknowledgments
 
-- **Google**: Android Common Kernel (ACK)
-- **Qualcomm**: SM8635 platform sources
-- **Mohithash**: peridot defconfig
-- **KernelSU Next Team**: KSUNext implementation
-- **simonpunk**: SUSFS root concealment framework
-- **ravindu644 / Droidspaces**: Container namespace architecture & kABI patches
-- **Flavenz / ZxAlif-ID**: Maintenance, tuning, and packaging
+- **Google:** Android Common Kernel (`android14-6.1-lts`)
+- **Qualcomm:** Snapdragon 8s Gen 3 (`SM8635`) platform baseline
+- **Mohithash:** Original `peridot` GKI defconfig reference
+- **ravindu644 / Droidspaces:** Container namespace architecture & GKI 6.1 SYSVIPC kABI patch
+- **osm0sis:** AnyKernel3 base framework
+- **Flavenz / ZxAlif-ID:** Maintenance, CI engineering, kABI gating, and packaging
 
 ---
 
 ## 📄 License
 
 Distributed under the **GNU General Public License v2.0** — see [LICENSE](LICENSE).
-Kernel sources belong to their respective upstream projects (Google ACK,
-Qualcomm CodeLinaro, Xiaomi MiCode, KernelSU Next, SUSFS).
-
-## ⚖️ Verified on
-
-| Item | Value |
-|---|---|
-| Device | POCO F6 / Redmi Turbo 3 (`peridot`) |
-| ROM | HyperOS 3 port (Android 16), build date 2026-07-01 |
-| Kernel | `6.1.138-android14-11` GKI, Neutron Clang 30062026, ThinLTO |
-| Verified | Release [Flavenz-20260910](https://github.com/ZxAlif-ID/Flavenz-Kernel-Peridot/releases/tag/Flavenz-20260910) `ack-full`: flashed from release asset, boot stable, AnTuTu V12.0.1 (see [Benchmarks](#-benchmarks)) |
+Upstream kernel sources belong to their respective projects (Google ACK, Linux Kernel, Droidspaces, AnyKernel3).

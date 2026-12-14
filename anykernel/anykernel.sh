@@ -1,10 +1,10 @@
-### AnyKernel3 Ramdisk Mod Script
-## osm0sis @ xda-developers
+# AnyKernel3 Ramdisk Mod Script
+# osm0sis @ xda-developers
 
-### AnyKernel setup
-# global properties
+## AnyKernel setup
+# begin properties
 properties() { '
-kernel.string=Flavenz Kernel by ZxAlif-ID
+kernel.string=Flavenz Kernel (v2.0.0-rc.1 ack-clean) by ZxAlif-ID
 do.devicecheck=1
 do.modules=0
 do.systemless=1
@@ -12,30 +12,31 @@ do.cleanup=1
 do.cleanuponabort=0
 device.name1=peridot
 device.name2=peridot_global
-supported.versions=
-supported.patchlevels=
 '; } # end properties
 
+## AnyKernel install
+block=boot;
+is_slot_device=auto;
+ramdisk_compression=auto;
+patch_vbmeta_flag=auto;
+no_magisk_check=1;
 
-### AnyKernel install
-## boot shell variables
-block=boot
-is_slot_device=auto
-ramdisk_compression=auto
-patch_vbmeta_flag=auto
-no_magisk_check=1
+. tools/ak3-core.sh;
 
-# import functions/variables and setup patching - see for reference (DO NOT REMOVE)
-. tools/ak3-core.sh
-
-ui_print "Flashing Flavenz Kernel..."
-
-# boot install
-if [ -L "/dev/block/bootdevice/by-name/init_boot_a" -o -L "/dev/block/by-name/init_boot_a" ]; then
-    split_boot # for devices with init_boot ramdisk
-    flash_boot # for devices with init_boot ramdisk
-else
-    dump_boot # use split_boot to skip ramdisk unpack, e.g. for devices with init_boot ramdisk
-    write_boot # use flash_boot to skip ramdisk repack, e.g. for devices with init_boot ramdisk
-fi
-## end boot install
+ui_print " ";
+ui_print "+================================================+";
+ui_print "|                                                |";
+ui_print "|   FLAVENZ KERNEL  //  POCO F6  //  Peridot    |";
+ui_print "|   by ZxAlif-ID   //  ACK 6.1  //  SM8635     |";
+ui_print "|                                                |";
+ui_print "+================================================+";
+ui_print "|   Flavor : ack-clean  |  Droidspaces GKI 6.1   |";
+ui_print "|   Version: 2.0.0-rc.1 |  No built-in root      |";
+ui_print "+================================================+";
+ui_print " ";
+split_boot;
+ui_print ">> Flashing Flavenz Kernel (ack-clean)...";
+flash_boot;
+ui_print " ";
+ui_print "[DONE] Flash selesai. Wipe Dalvik/Cache lalu reboot.";
+ui_print " ";

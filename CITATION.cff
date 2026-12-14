@@ -1,16 +1,17 @@
 cff-version: 1.2.0
 title: Flavenz Kernel for Xiaomi POCO F6 (Peridot)
 message: >-
-  Custom GKI 6.1 kernel for Xiaomi POCO F6 / Redmi Turbo 3 (peridot,
-  Snapdragon 8s Gen 3 / SM8635) with KernelSU Next, SUSFS root concealment,
-  and Droidspaces container support. Built via GitHub Actions in two
-  flavors: guidix-full (ACK + Qualcomm CLO) and ack-full (pure ACK).
+  Clean, stock-aligned GKI 6.1 (6.1.138-android14-11) custom kernel for
+  Xiaomi POCO F6 / Redmi Turbo 3 (peridot, Snapdragon 8s Gen 3 / SM8635)
+  engineered as ack-clean with kABI-safe Droidspaces container support,
+  multi-ROM compatibility (HyperOS, FlymeAIOS, ColorOS, AOSP), and
+  init_boot-agnostic root separation.
 type: software
 authors:
   - alias: ZxAlif-ID
     website: "https://github.com/ZxAlif-ID"
-version: Flavenz-20260910
-date-released: "2026-09-10"
+version: 2.0.0
+date-released: "2026-12-14"
 license: GPL-2.0
 repository-code: "https://github.com/ZxAlif-ID/Flavenz-Kernel-Peridot"
 url: "https://github.com/ZxAlif-ID/Flavenz-Kernel-Peridot"
@@ -19,6 +20,9 @@ keywords:
   - kernel
   - peridot
   - pocof6
+  - sm8635
   - gki
-  - kernelsu
-  - susfs
+  - ack-clean
+  - droidspaces
+  - multi-rom
+  - init-boot-agnostic

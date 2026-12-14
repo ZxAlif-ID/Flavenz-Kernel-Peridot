@@ -1,0 +1,51 @@
+# =============================================================================
+# Flavenz Kernel Peridot (v2.0.0 ack-clean) — Audited Droidspaces Fragment
+# Base: Pure Stock ACK GKI 6.1.138-android14-11 (commit 0c3d559bcd85)
+#
+# Only audited, kABI-safe container/namespace, LTO, and KALLSYMS options
+# are included here. Device-specific Xiaomi/QTI board drivers (fingerprint,
+# haptic/vibrator, thermal, charger, etc.) reside in the ROM's vendor_dlkm
+# and are NOT part of the ACK GKI kernel image.
+#
+# EXCLUDED — kABI-breaking / bootloop-causing configs (hard-blocked in CI gate):
+#   - CONFIG_CFS_BANDWIDTH      : alters task_group/cfs_rq layout -> vendor_dlkm CRC mismatch / bootloop
+#   - CONFIG_CGROUP_PIDS        : alters task_struct/cgroup_subsys -> breaks GKI kABI
+#   - CONFIG_CGROUP_DEVICE      : alters cgroup/device hooks -> breaks GKI kABI on peridot
+#   - CONFIG_BRIDGE_NETFILTER   : alters sk_buff / netfilter bridge hooks -> breaks GKI kABI
+#   - CONFIG_NF_TABLES          : shifts netfilter ABI / bootloop risk on peridot GKI
+#
+# NOTE: CONFIG_CGROUP_NET_PRIO=y is already enabled in stock ACK gki_defconfig
+# (preserving enum cgroup_subsys_id / CGROUP_SUBSYS_COUNT kABI) and is left intact.
+#
+# EXCLUDED — Root / Stealth / Out-of-tree tweaks (ack-clean policy):
+#   - CONFIG_KSU / CONFIG_KSU_SUSFS : NO in-tree root or SUSFS (use init_boot LKM if needed)
+#   - CONFIG_BOEFFLA_WL_BLOCKER     : out-of-tree wakelock blocker tweak
+#   - Scheduler / TCP / HZ / BORE / ADIOS / BBR / UNAME_OVERRIDE tweaks
+# =============================================================================
+
+# --- Required Droidspaces & Container Namespaces (SYSVIPC relocated via kABI slots 6/7/8) ---
+CONFIG_SYSVIPC=y
+CONFIG_PID_NS=y
+CONFIG_IPC_NS=y
+CONFIG_USER_NS=y
+CONFIG_NET_NS=y
+CONFIG_UTS_NS=y
+CONFIG_POSIX_MQUEUE=y
+CONFIG_DEVTMPFS=y
+CONFIG_DEVTMPFS_MOUNT=y
+CONFIG_TMPFS_POSIX_ACL=y
+CONFIG_TMPFS_XATTR=y
+
+# --- Droidspaces Networking (kABI-safe) ---
+CONFIG_NETFILTER_XT_MATCH_ADDRTYPE=y
+CONFIG_NETFILTER_XT_MATCH_CONNBYTES=y
+CONFIG_MACVLAN=y
+CONFIG_IP6_NF_NAT=y
+CONFIG_IP6_NF_TARGET_MASQUERADE=y
+
+# --- ThinLTO & Symbol Tables (GKI / LKM / Simpleperf / AutoFDO compatibility) ---
+CONFIG_LTO=y
+CONFIG_LTO_CLANG=y
+CONFIG_LTO_CLANG_THIN=y
+CONFIG_KALLSYMS=y
+CONFIG_KALLSYMS_ALL=y

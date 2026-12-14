@@ -1,25 +1,25 @@
-name: Build Patch - Peridot (AK3 only)
+name: Build Patch — Peridot (AK3 Repack)
 
-# Jalur cepat (~2 menit): skip kompilasi, ambil Image dari artifact run
-# build-droidspaces.yml terakhir yang sukses, langsung repackage ke zip
-# AnyKernel3 baru. Berguna untuk:
-#   - Update anykernel.sh / banner / installer tanpa rebuild kernel
-#   - Distribusi patch ke Image yang sudah proven boot-verified
-#   - Testing perubahan packaging sebelum full build
+# Fast repack (~2 min): skips kernel compilation, pulls the ACK-Clean Image
+# from a successful build-droidspaces.yml run, and packages an updated AnyKernel3 zip.
 
 on:
   workflow_dispatch:
     inputs:
       source_run_id:
-        description: "Run ID build-droidspaces.yml sumber Image (kosong = run sukses terakhir di main)"
+        description: "Source build-droidspaces.yml run ID (empty = latest successful run on main)"
         required: false
         default: ""
+      release_version:
+        description: "SemVer version label for this repack (default 2.0.0-rc.1)"
+        required: false
+        default: "2.0.0-rc.1"
       patch_label:
-        description: "Label patch untuk nama zip dan release (contoh: hotfix1, banner-fix)"
+        description: "Patch suffix label (e.g. hotfix1, ak3-fix)"
         required: false
         default: "patch"
       publish_release:
-        description: "Publish ke GitHub Releases sebagai pre-release (true/false)"
+        description: "Publish to GitHub Releases as a pre-release (true/false)"
         required: false
         default: "true"
 
@@ -33,54 +33,62 @@ jobs:
       actions: read
     env:
       GH_TOKEN: ${{ github.token }}
-      KERNELSU_VERSION: f8ab5e81
-      SUSFS_VERSION: v2.3.0
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Resolve source run ID
+      - name: Validate inputs & resolve source run ID
         run: |
           set -euo pipefail
+          VER="${{ github.event.inputs.release_version }}"
+          VER=$(printf '%s' "${VER}" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+          if ! printf '%s' "${VER}" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::Invalid SemVer release_version: '${VER}'"
+            exit 1
+          fi
+          echo "RELEASE_VERSION=${VER}" >> "$GITHUB_ENV"
+
           SOURCE="${{ github.event.inputs.source_run_id }}"
           SOURCE=$(printf '%s' "${SOURCE}" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
 
           if [ -z "${SOURCE}" ]; then
-            echo "Source run ID kosong, cari run sukses terakhir build-droidspaces.yml di main..."
-            WF_ID=$(gh api \
-              "repos/${GITHUB_REPOSITORY}/actions/workflows" \
-              --jq '.workflows[] | select(.name | test("Peridot.*ACK"; "i")) | .id' | head -n1)
-            [ -z "${WF_ID}" ] && { echo "::error::Workflow build-droidspaces tidak ditemukan"; exit 1; }
+            echo "Searching latest successful build-droidspaces.yml run on main..."
             RUN_ID=$(gh api \
-              "repos/${GITHUB_REPOSITORY}/actions/workflows/${WF_ID}/runs?branch=main&status=success&per_page=5" \
-              --jq '[.workflow_runs[] | select(.conclusion == "success")] | .[0].id')
-            [ -z "${RUN_ID}" ] || [ "${RUN_ID}" = "null" ] && { echo "::error::Tidak ada run sukses"; exit 1; }
-            echo "Run sukses ditemukan: ${RUN_ID}"
+              "repos/${GITHUB_REPOSITORY}/actions/workflows/build-droidspaces.yml/runs?branch=main&status=success&per_page=5" \
+              --jq '[.workflow_runs[] | select(.conclusion == "success")] | .[0].id // ""')
+            [ -n "${RUN_ID}" ] && [ "${RUN_ID}" != "null" ] || { echo "::error::No successful build-droidspaces.yml run found"; exit 1; }
+            echo "Found successful run: ${RUN_ID}"
           else
             RUN_ID="${SOURCE}"
-            echo "Menggunakan run ID: ${RUN_ID}"
+            echo "Using run ID: ${RUN_ID}"
           fi
 
           echo "RUN_ID=${RUN_ID}" >> "$GITHUB_ENV"
 
-      - name: Download Image artifact dari source run
+      - name: Download Image artifact from source run
         run: |
           set -euo pipefail
           mkdir -p source_artifacts
 
           ARTIFACT_ID=$(gh api \
-            "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/artifacts" \
-            --jq '[.artifacts[] | select(.name | test("Peridot-Kernel"; "i"))] | .[0].id')
+            "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/artifacts?per_page=100" \
+            --jq '[.artifacts[] | select(.name | startswith("Flavenz-Peridot-ack-clean-"))] | sort_by(.id) | last | .id // ""')
 
           if [ -z "${ARTIFACT_ID}" ] || [ "${ARTIFACT_ID}" = "null" ]; then
-            echo "::error::Artifact Peridot-Kernel tidak ditemukan di run ${RUN_ID}"
+            ARTIFACT_ID=$(gh api \
+              "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/artifacts?per_page=100" \
+              --jq '[.artifacts[] | select(.name | test("Peridot-Kernel"; "i"))] | sort_by(.id) | last | .id // ""')
+          fi
+
+          if [ -z "${ARTIFACT_ID}" ] || [ "${ARTIFACT_ID}" = "null" ]; then
+            echo "::error::No Flavenz-Peridot-ack-clean-* (or fallback Peridot-Kernel) artifact found in run ${RUN_ID}"
             gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/artifacts" \
               --jq '.artifacts[] | "\(.id) \(.name)"'
             exit 1
           fi
 
-          echo "Download artifact ID: ${ARTIFACT_ID}"
+          echo "Downloading artifact ID: ${ARTIFACT_ID}"
           gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${ARTIFACT_ID}/zip" \
             > source_artifacts/artifact.zip
 
@@ -88,32 +96,38 @@ jobs:
           rm -f source_artifacts/artifact.zip
 
           IMAGE_FOUND=false
-          for f in source_artifacts/*.zip; do
+          for f in source_artifacts/Flavenz-Peridot-*.zip source_artifacts/Peridot-Kernel-*.zip; do
             [ -f "$f" ] || continue
             if unzip -l "$f" | grep -q 'anykernel.sh'; then
-              echo "Flashable zip: $f"
+              echo "Extracting Image from AK3 zip: $f"
               unzip -qo "$f" Image -d source_artifacts/
               IMAGE_FOUND=true
               break
             fi
           done
 
-          if [ "${IMAGE_FOUND}" = false ] && [ -f source_artifacts/Image ]; then
-            IMAGE_FOUND=true
+          if [ "${IMAGE_FOUND}" = false ]; then
+            RAW_IMG=$(find source_artifacts -maxdepth 2 -name 'Flavenz-Peridot-*-Image' | head -n1 || true)
+            if [ -n "${RAW_IMG}" ] && [ -s "${RAW_IMG}" ]; then
+              cp "${RAW_IMG}" source_artifacts/Image
+              IMAGE_FOUND=true
+            elif [ -f source_artifacts/Image ]; then
+              IMAGE_FOUND=true
+            fi
           fi
 
-          [ "${IMAGE_FOUND}" = true ] || { echo "::error::Image tidak ditemukan di run ${RUN_ID}"; exit 1; }
+          [ "${IMAGE_FOUND}" = true ] || { echo "::error::Image not found in run ${RUN_ID}"; exit 1; }
           ls -lh source_artifacts/Image
 
       - name: Package AnyKernel3 patch zip
         run: |
           set -euo pipefail
-          DATE=$(date +%Y%m%d)
+          DATE=$(date -u +%Y%m%d)
           PATCH_LABEL="${{ github.event.inputs.patch_label }}"
-          PATCH_LABEL=$(printf '%s' "${PATCH_LABEL}" | sed 's/[^a-zA-Z0-9_-]/-/g')
+          PATCH_LABEL=$(printf '%s' "${PATCH_LABEL}" | sed 's/[^a-zA-Z0-9._-]/-/g')
           [ -z "${PATCH_LABEL}" ] && PATCH_LABEL="patch"
 
-          ZIPNAME="Peridot-Kernel-ACK-KSUNext-${KERNELSU_VERSION}-SUSFS-${SUSFS_VERSION}-droidspaces-${DATE}-${PATCH_LABEL}.zip"
+          ZIPNAME="Flavenz-Peridot-v${RELEASE_VERSION}-ack-clean-gki6.1.138-droidspaces-${DATE}-${PATCH_LABEL}.zip"
           ZIPPATH="${GITHUB_WORKSPACE}/${ZIPNAME}"
 
           echo "ZIPNAME=${ZIPNAME}" >> "$GITHUB_ENV"
@@ -123,10 +137,6 @@ jobs:
 
           cd anykernel
 
-          # Generate anykernel.sh dengan ASCII banner.
-          # ATURAN: ZERO backslash literal, ZERO dollar ($), ZERO backtick (`) di baris banner.
-          # printf '%s\n' mengoutput setiap arg sebagai satu baris — aman.
-          # Banner menggunakan karakter: + | / - space huruf angka titik.
           printf '%s\n' \
             '# AnyKernel3 Ramdisk Mod Script' \
             '# osm0sis @ xda-developers' \
@@ -134,7 +144,7 @@ jobs:
             '## AnyKernel setup' \
             '# begin properties' \
             "properties() { '" \
-            "kernel.string=Flavenz Kernel (ack-full) by ZxAlif-ID" \
+            "kernel.string=Flavenz Kernel (v${RELEASE_VERSION} ack-clean) by ZxAlif-ID" \
             'do.devicecheck=1' \
             'do.modules=0' \
             'do.systemless=1' \
@@ -160,12 +170,12 @@ jobs:
             'ui_print "|   by ZxAlif-ID   //  ACK 6.1  //  SM8635     |";' \
             'ui_print "|                                                |";' \
             'ui_print "+================================================+";' \
-            'ui_print "|   Mode : PATCH (repackage, no recompile)       |";' \
-            "ui_print \"|   KSU  : ${KERNELSU_VERSION}   SUSFS : ${SUSFS_VERSION}             |\";" \
+            'ui_print "|   Flavor : ack-clean  |  Mode : AK3 PATCH      |";' \
+            "ui_print \"|   Version: ${RELEASE_VERSION} |  Droidspaces GKI 6.1 |\";" \
             'ui_print "+================================================+";' \
             'ui_print " ";' \
             'split_boot;' \
-            'ui_print ">> Flashing Flavenz Kernel (PATCH)...";' \
+            'ui_print ">> Flashing Flavenz Kernel (ack-clean PATCH)...";' \
             'flash_boot;' \
             'ui_print " ";' \
             'ui_print "[DONE] Flash selesai. Wipe Dalvik/Cache lalu reboot.";' \
@@ -175,18 +185,22 @@ jobs:
           bash -n anykernel.sh || { echo "::error::anykernel.sh syntax check failed"; exit 1; }
 
           cp "${GITHUB_WORKSPACE}/source_artifacts/Image" ./Image
-          [ -s "./Image" ] || { echo "::error::Image kosong"; exit 1; }
+          [ -s "./Image" ] || { echo "::error::Image is empty"; exit 1; }
 
           zip -r9 "${ZIPPATH}" . -x "*.git*" "LICENSE.txt" > /dev/null
+          rm -f ./Image
           [ -s "${ZIPPATH}" ] || { echo "::error::zip not created: ${ZIPPATH}"; exit 1; }
+          unzip -t "${ZIPPATH}" > /dev/null
+          unzip -l "${ZIPPATH}" | grep -q 'anykernel.sh'
+          unzip -l "${ZIPPATH}" | grep -q 'Image'
           ls -lh "${ZIPPATH}"
           echo "Patch zip created: ${ZIPNAME}"
 
       - name: Upload patch artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Peridot-Patch-${{ env.PATCH_LABEL }}-${{ env.RELEASEDATE }}
-          path: Peridot-Kernel-*.zip
+          name: Flavenz-Peridot-ack-clean-patch-${{ env.PATCH_LABEL }}-${{ env.RELEASEDATE }}
+          path: Flavenz-Peridot-*.zip
           if-no-files-found: error
           retention-days: 30
 
@@ -195,36 +209,32 @@ jobs:
         run: |
           set -euo pipefail
           ZIPBASE=$(basename "${ZIPPATH}")
-          # mv hanya kalau zip tidak sudah ada di cwd (hindari "same file" error)
           [ "$(realpath "${ZIPPATH}")" != "$(realpath "${ZIPBASE}" 2>/dev/null || echo '__missing__')" ] && \
             mv "${ZIPPATH}" ./ || true
           sha256sum "${ZIPBASE}" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
 
-          REL_TAG="Flavenz-${RELEASEDATE}-${PATCH_LABEL}"
-          REL_TITLE="Flavenz Kernel Peridot PATCH -- ${RELEASEDATE} (${PATCH_LABEL})"
+          REL_TAG="v${RELEASE_VERSION}-${PATCH_LABEL}"
+          REL_TITLE="Flavenz Kernel Peridot ${REL_TAG} (ack-clean AK3 Patch)"
+          RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
 
-          # Release notes ditulis via printf per baris (hindari heredoc di YAML)
           {
-            printf '%s\n' "## Flavenz Kernel PATCH ${RELEASEDATE} (${PATCH_LABEL})"
+            printf '%s\n' "## Flavenz Kernel Peridot ${REL_TAG} — ack-clean AK3 Patch (${RELEASEDATE})"
             printf '%s\n' ""
-            printf '%s\n' "Bukan full build -- Image diambil dari run ${RUN_ID}, packaging diperbarui."
+            printf '%s\n' "> **Hobby Project · No Dedicated Testers · Compile-Verified != Boot-Tested**"
+            printf '%s\n' "> Repackaged AnyKernel3 archive using the ACK-Clean \`6.1.138-android14-11\` Image from run \`${RUN_ID}\`. Backup \`boot\` and \`init_boot\` before flashing, and test with \`fastboot boot\` when possible."
             printf '%s\n' ""
-            printf '%s\n' "### Isi"
-            printf '%s\n' "- KernelSU Next ${KERNELSU_VERSION} (pershoot dev-susfs)"
-            printf '%s\n' "- SUSFS ${SUSFS_VERSION}"
-            printf '%s\n' "- Droidspaces full support (MACVLAN, IPv6 NAT, CFS bandwidth, CGROUP PIDs)"
-            printf '%s\n' "- SHA256SUMS.txt untuk verifikasi integritas"
+            printf '%s\n' "### Highlights"
+            printf '%s\n' "- Pure ACK \`6.1.138-android14-11\` (\`0c3d559bcd85\`) + Droidspaces kABI-safe support (\`SYSVIPC\` via kABI slots 6/7/8, namespaces, MACVLAN, IPv6 NAT)"
+            printf '%s\n' "- Clean kernel policy: NO KernelSU-Next, NO SUSFS, NO out-of-tree scheduler/TCP/wakelock tweaks"
+            printf '%s\n' "- \`init_boot\` LKM guidance: flashes \`boot\` only; patch \`init_boot.img\` separately if using LKM root (KernelSU / BakaSU / Magisk)"
+            printf '%s\n' "- Verify integrity with \`sha256sum -c SHA256SUMS.txt\`"
             printf '%s\n' ""
-            printf '%s\n' "### Cara flash"
-            printf '%s\n' "1. Download zip di bawah (langsung flashable, tanpa ekstrak)"
-            printf '%s\n' "2. Reboot ke OS dulu, lalu masuk recovery (agar /apex tidak ter-mount)"
-            printf '%s\n' "3. Flash via OrangeFox/TWRP, Wipe Dalvik/Cache, Reboot"
-            printf '%s\n' ""
-            printf '%s\n' "Project pribadi AS-IS tanpa garansi. Backup boot dan init_boot sebelum flash."
+            printf '%s\n' "CI run: ${RUN_URL}"
           } > rel_body.md
 
           if gh release view "${REL_TAG}" -R "${GITHUB_REPOSITORY}" > /dev/null 2>&1; then
-            echo "Release ${REL_TAG} sudah ada, hapus dulu"
+            echo "Release ${REL_TAG} already exists; recreating cleanly"
             gh release delete "${REL_TAG}" -R "${GITHUB_REPOSITORY}" --yes --cleanup-tag
           fi
 
@@ -234,9 +244,8 @@ jobs:
             --title "${REL_TITLE}" \
             --notes-file rel_body.md \
             --prerelease \
+            --latest=false \
             "${ZIPBASE}" SHA256SUMS.txt
 
-          echo "=== patch release terbit ==="
-          gh release view "${REL_TAG}" -R "${GITHUB_REPOSITORY}" \
-            --json name,tagName,assets \
-            --jq '"[\(.tagName)] " + ([.assets[].name] | join(", "))'
+          gh release view "${REL_TAG}" -R "${GITHUB_REPOSITORY}" --json name,tagName,isPrerelease,assets \
+            --jq '"[\(.tagName)] prerelease=\(.isPrerelease) " + ([.assets[].name] | join(", "))'

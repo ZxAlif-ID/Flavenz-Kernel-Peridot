@@ -2,15 +2,14 @@
 
 <div align="center">
 
-[![Kernel Version](https://img.shields.io/badge/Kernel-6.1.138-blue.svg)](https://kernel.org)
-[![Android](https://img.shields.io/badge/Android-14%2F15%2F16-green.svg)](https://android.com)
-[![Device](https://img.shields.io/badge/Device-Xiaomi%20POCO%20F6%20%2F%20Redmi%20Turbo%203-orange.svg)](https://www.gsmarena.com/xiaomi_poco_f6-12940.php)
-[![KSUNext](https://img.shields.io/badge/KSUNext-5dfc3359-purple.svg)](https://github.com/KernelSU/KernelSU)
-[![SUSFS](https://img.shields.io/badge/SUSFS-v2.3.0-red.svg)](https://github.com/simonpunk/susfs4ksu)
-[![License](https://img.shields.io/badge/License-GPLv2-yellow.svg)](LICENSE)
+[![Kernel Version](https://img.shields.io/badge/Kernel-6.1.138--android14--11-blue.svg)](https://kernel.org)
+[![Multi-ROM](https://img.shields.io/badge/Multi--ROM-HyperOS%20%C2%B7%20FlymeAIOS%20%C2%B7%20ColorOS%20%C2%B7%20AOSP-green.svg)](https://android.com)
+[![Variant](https://img.shields.io/badge/Variant-ack--clean-teal.svg)](#ikhtisar)
+[![Droidspaces](https://img.shields.io/badge/Droidspaces-kABI--Safe-purple.svg)](#matriks-keamanan-kabi-droidspaces)
+[![License](https://img.shields.io/badge/License-GPL--2.0-yellow.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/ZxAlif-ID/Flavenz-Kernel-Peridot?logo=github)](https://github.com/ZxAlif-ID/Flavenz-Kernel-Peridot/releases/latest)
 
-*Kernel GKI kustom bersih berkinerja tinggi — dibangun untuk stabilitas gaming maksimal, KernelSU Next, penyembunyian root SUSFS, dan dukungan container Droidspaces native.*
+*Kernel GKI 6.1 (`ack-clean`) bersih selaras stock untuk `peridot` — dirancang untuk stabilitas multi-ROM, kebebasan `init_boot`-agnostic, dan dukungan container Droidspaces yang aman terhadap kABI.*
 
 **🌐 Bahasa / Language: [Bahasa Indonesia](README.id.md) | [English](README.md)**
 
@@ -18,32 +17,91 @@
 
 ---
 
-## 🌟 Ikhtisar
-
-**Flavenz Kernel** adalah kernel kustom untuk **Xiaomi POCO F6 / Redmi Turbo 3** (`peridot`) dengan chipset Qualcomm Snapdragon 8s Gen 3 (SM8635).
-
-Dibangun dari satu pipeline GitHub Actions dalam satu flavor:
-
-| Flavor | Base | Deskripsi |
-|---|---|---|
-| **ack-full** | ACK `android14-6.1-lts` @ `0c3d559bcd85` + defconfig dari `Mohithash/kernel_xiaomi_sm8635` | Android Common Kernel murni |
-
-> Flavor lama **guidix-full** (base GuidixX 16.2) **dihapus 2026-09-13**: bootloop
-> on-device (lihat `logs/recovery_20260913.log`). Yang boot-verified = `ack-full`.
-
-Berbeda dengan kernel yang diberi patch eksperimental (BORE, ADIOS, scheduler tak perlu), Flavenz Kernel tetap bersih. Prioritasnya throughput gaming murni, efisiensi termal, stabilitas, dan kemampuan container/root tanpa mengorbankan keandalan stock.
+> [!WARNING]
+> **Pemberitahuan Proyek Hobi & Keselamatan (Wajib Dibaca Sebelum Flash)**
+> - **Proyek hobi solo — TANPA tim tester khusus dan TANPA SLA.** Setiap build dirawat *best-effort* oleh satu pengembang.
+> - **Prerelease CI (`v*-rc.N`, `v*-afdo.N`) hanya terverifikasi kompilasi (compile-verified) — BELUM boot-tested.** Rilis hanya dipromosikan ke `Latest` stabil (`vMAJOR.MINOR.PATCH`) setelah teruji di perangkat nyata.
+> - **Uji dari RAM terlebih dulu:** Gunakan `fastboot boot` dengan `fla-boot-*.img` (dari workflow Boot-Test Image) sebelum mem-flash partisi; jika gagal boot dari RAM, reboot biasa langsung kembali ke kondisi semula.
+> - **Selalu backup `boot` dan `init_boot`** sebelum mem-flash apa pun.
 
 ---
 
-## 🔥 Fitur Utama
+## 🌟 Ikhtisar
 
-- **Base GKI 6.1**: `6.1.138-android14-11` — kompatibel stock, GKI murni.
-- **KernelSU Next (5dfc3359)**: solusi root terintegrasi (branch `pershoot/dev-susfs` — hook SUSFS built-in) via init_boot (mode GKI).
-- **SUSFS (v2.3.0)**: penyembunyian root & mount point lanjutan — kompatibel aplikasi banking dan integrity check.
-- **Dukungan Droidspaces native**: containerization penuh (`CONFIG_PID_NS`, `CONFIG_IPC_NS`, `CONFIG_SYSVIPC` + patch relokasi kABI untuk GKI 6.1) untuk environment gaming terisolasi.
-- **Zero Bloat**: tanpa scheduler pihak ketiga / patch tak stabil yang memicu reboot acak atau thermal throttling.
-- **ThinLTO + KALLSYMS**: kompilasi Clang teroptimasi untuk performa sustain.
-- **Timestamp build sinkron ROM**: `uname -a` mengikuti tanggal build ROM (input `rom_build_date`) — Duck Detector tidak lagi menandai "build time drift".
+**Flavenz Kernel** adalah kernel GKI 6.1 kustom yang bersih untuk **Xiaomi POCO F6 / Redmi Turbo 3** (`peridot`) berbasis chipset Qualcomm Snapdragon 8s Gen 3 (`SM8635`).
+
+Mulai **v2.0.0**, Flavenz Kernel beralih penuh ke arsitektur tunggal **`ack-clean`**:
+
+| Varian | Base | Filosofi |
+|---|---|---|
+| **`ack-clean`** (v2.0.0+) | ACK murni `android14-6.1-lts` @ `0c3d559bcd85` (`6.1.138-android14-11`) + `configs/flavenz-droidspaces.fragment` | `schedutil` + `sugov` selaras stock, Droidspaces (`kABI-safe`) saja, **nol** patch root/hiding in-kernel, **nol** tweak scheduler/TCP |
+
+- **Kebijakan Zero Bloat:** Bebas dari scheduler eksperimental (`BORE`, `ADIOS`), tanpa patch `BBRv3`/`CAKE`/`MGLRU`/`TEO`, dan tanpa wakelock blocker pihak ketiga (`BOEFFLA_WL_BLOCKER`).
+- **Konteks Sejarah:**
+  - Flavor lama **`guidix-full`** (base GuidixX 16.2) **dihapus pada 2026-09-13** karena bootloop di perangkat (`logs/recovery_20260913.log`).
+  - Lini **`v1 ack-full`** (yang menyertakan `KernelSU-Next` + `SUSFS` di dalam kernel) telah **diarsipkan** dan digantikan oleh `v2 ack-clean`.
+
+---
+
+## 🧩 Arsitektur Multi-ROM & Pemisahan `boot` vs `init_boot`
+
+Flavenz `v2.0.0` (`ack-clean`) memisahkan kernel GKI (`boot`) dari ramdisk dan solusi root milik ROM (`init_boot`):
+
+| Partisi | Yang Dilakukan Flavenz `ack-clean` | Pilihan Pengguna |
+|---|---|---|
+| **`boot`** | Diganti oleh AnyKernel3 (`block=boot`, `is_slot_device=auto`) berisi `Image` Flavenz `6.1.138-android14-11` bersih + namespace Droidspaces (`schedutil`/`sugov`) | Image `boot` bersih yang sama kompatibel lintas **HyperOS**, **FlymeAIOS 12.6**, **ColorOS**, dan **AOSP** (Android 14/15/16) |
+| **`init_boot`** | **Tidak disentuh** oleh AnyKernel3 (`init_boot`-agnostic) | Tetap pakai **`init_boot` stock non-root** (+ Kernel Manager eksternal) **ATAU** patch `init_boot` milik ROM sendiri secara eksternal dengan **root LKM** (**BakaSU**, **KernelSU LKM**, **Magisk**) |
+
+> [!CAUTION]
+> **JANGAN PERNAH melakukan cross-flash `init_boot` dari ROM atau build yang berbeda!**
+> Selalu pertahankan atau patch `init_boot.img` yang diekstrak dari **ROM yang sama persis** yang sedang terpasang di perangkat Anda. Cross-flash `init_boot` memicu bootloop atau kerusakan layanan sistem apa pun kernel yang dipakai.
+
+---
+
+## 🛡️ Matriks Keamanan kABI Droidspaces
+
+GKI 6.1 mewajibkan kompatibilitas Kernel ABI (kABI) yang ketat terhadap modul `vendor_dlkm` Xiaomi. Flavenz `v2.0.0` menerapkan pengaktifan config yang aman sekaligus **blokir keras (hard-fail) di CI** agar opsi perusak kABI tidak pernah lolos ke build:
+
+### Diaktifkan (kABI-Safe)
+
+| Config | Fungsi |
+|---|---|
+| `CONFIG_SYSVIPC=y` | System V IPC wajib + patch relokasi kABI GKI 6.1 (`ANDROID_KABI_RESERVE` slot 6/7/8) |
+| `CONFIG_PID_NS=y`, `CONFIG_IPC_NS=y`, `CONFIG_USER_NS=y`, `CONFIG_NET_NS=y`, `CONFIG_UTS_NS=y` | Isolasi namespace Linux penuh untuk container Droidspaces |
+| `CONFIG_POSIX_MQUEUE=y`, `CONFIG_DEVTMPFS=y`, `CONFIG_DEVTMPFS_MOUNT=y` | Antrean IPC container & manajemen device node |
+| `CONFIG_TMPFS_POSIX_ACL=y`, `CONFIG_TMPFS_XATTR=y`, `CONFIG_NETFILTER_XT_MATCH_ADDRTYPE=y`, `CONFIG_NETFILTER_XT_MATCH_CONNBYTES=y` | Atribut filesystem container & dukungan match netfilter |
+| `CONFIG_MACVLAN=y`, `CONFIG_IP6_NF_NAT=y`, `CONFIG_IP6_NF_TARGET_MASQUERADE=y`, `CONFIG_CGROUP_NET_PRIO=y` | Dukungan interface jaringan virtual, IPv6 NAT & cgroup net_prio stock GKI yang aman kABI |
+| `CONFIG_LTO=y`, `CONFIG_LTO_CLANG=y`, `CONFIG_LTO_CLANG_THIN=y`, `CONFIG_KALLSYMS=y`, `CONFIG_KALLSYMS_ALL=y` | Optimasi ThinLTO & tabel simbol kernel lengkap |
+
+### Diblokir Keras (Gerbang Anti-Bootloop / Kebijakan)
+
+| Config | Status | Alasan |
+|---|---|---|
+| `CONFIG_CFS_BANDWIDTH` | **BLOKIR KERAS** | Mengubah layout `task_struct` / `cfs_rq` → merusak kABI `vendor_dlkm` → bootloop (insiden `2026-10-17`) |
+| `CONFIG_CGROUP_PIDS` | **BLOKIR KERAS** | Mengubah layout kABI cgroup → bootloop di `peridot` (insiden `2026-10-17`) |
+| `CONFIG_CGROUP_DEVICE` | **BLOKIR KERAS** | Terbukti berisiko bootloop pada GKI SM8635 `peridot` |
+| `CONFIG_BRIDGE_NETFILTER` | **BLOKIR KERAS** | Risiko kerusakan hook netfilter / bootloop |
+| `CONFIG_NF_TABLES` | **BLOKIR KERAS** | Tidak kompatibel dengan modul vendor `peridot` → risiko bootloop |
+| `CONFIG_KSU*`, `CONFIG_BOEFFLA_WL_BLOCKER` | **BLOKIR KERAS** | Dilarang di `ack-clean` agar `boot` tetap murni dan `init_boot`-agnostic |
+
+---
+
+## 🏷️ Versi & Kanal Rilis (SemVer 2.0.0)
+
+Mulai **v2.0.0**, seluruh tag dan aset rilis mengikuti **SemVer 2.0.0**:
+
+| Kanal | Format Tag | Status GitHub Release | Arti |
+|---|---|---|---|
+| **Stabil** | `vMAJOR.MINOR.PATCH` (mis. `v2.0.0`) | `Latest` (`prerelease=false`) | Dipromosikan **hanya** setelah verifikasi boot di perangkat nyata |
+| **Release Candidate** | `vMAJOR.MINOR.PATCH-rc.N` (mis. `v2.0.0-rc.1`) | `Pre-release` (`--prerelease`) | Build CI terverifikasi kompilasi; **BELUM boot-tested** |
+| **AutoFDO** | `vMAJOR.MINOR.PATCH-afdo.N` (mis. `v2.0.0-afdo.1`) | `Pre-release` (`--prerelease`) | Build plumbing/profil AutoFDO; **BELUM boot-tested** |
+
+### Aset Rilis Standar v2
+- `Flavenz-Peridot-v<VER>-ack-clean-gki6.1.138-droidspaces-<DATE>.zip` — Zip flashable AnyKernel3 (`boot` saja, tanpa zip bersarang; build AutoFDO memakai `Flavenz-Peridot-v<VER>-ack-clean-autofdo-gki6.1.138-droidspaces-<DATE>.zip`)
+- `Flavenz-Peridot-v<VER>-ack-clean-gki6.1.138-Image` — File `Image` mentah untuk uji `fastboot boot` atau repack manual
+- `SHA256SUMS.txt` — Checksum SHA-256 untuk seluruh aset rilis
+
+> **Arsip Legacy `v1` (`Flavenz-2026*`):** Rilis `v1 ack-full` terdahulu (mis. `Flavenz-20260910`, `Flavenz-20261016`, `Flavenz-20261017-afdo`) memakai tag tanggal dan penamaan `Peridot-Kernel-ACK-*.zip` dengan `KSU-Next` + `SUSFS` di dalam kernel. Semuanya tetap diarsipkan di [Releases](https://github.com/ZxAlif-ID/Flavenz-Kernel-Peridot/releases) sebagai referensi sejarah.
 
 ---
 
@@ -52,32 +110,73 @@ Berbeda dengan kernel yang diberi patch eksperimental (BORE, ADIOS, scheduler ta
 ```tree
 Flavenz-Kernel-Peridot/
 ├── .github/
-│   ├── ISSUE_TEMPLATE/              # Template bug report + feature request
-│   └── workflows/
-│       ├── build-droidspaces.yml    # Build kernel ACK, single flavor (workflow_dispatch)
-│       └── compare-kernel-zips.yml  # Perbandingan zip one-shot (template vs release vs upstream)
-├── anykernel/                        # AnyKernel3 di-vendor (anykernel.sh digenerate per-flavor saat packaging)
+│   ├── ISSUE_TEMPLATE/              # Template bug report & feature request
+│   └── workflows/                   # Workflow CI build, AutoFDO, boot-test image, patch & verifikasi
+├── anykernel/                       # AnyKernel3 vendored (block=boot, fix bootconfig OrangeFox)
+├── configs/
+│   └── flavenz-droidspaces.fragment # Fragmen Droidspaces kABI-safe teraudit (base gki_defconfig ACK)
 ├── docs/
-│   ├── kernel-context.md             # Dokumentasi teknis & log error (Bahasa Indonesia, kanon)
-│   ├── kernel-context.en.md          # Terjemahan Inggris (wajib sinkron)
 │   ├── benchmark/
-│   │   └── benchmark-ack.md          # Data benchmark AnTuTu ack-full (EN + ID)
-│   └── index.html                    # Laman GitHub Pages (laporan benchmark live)
+│   │   └── benchmark-ack.md         # Data benchmark historis v1 (ack-full) AnTuTu (EN + ID)
+│   ├── index.html                   # Laman GitHub Pages (laporan benchmark historis v1)
+│   ├── kernel-context.md            # Dokumentasi teknis & log error (Bahasa Indonesia, kanon)
+│   ├── kernel-context.en.md         # Terjemahan Inggris (sinkron dengan dokumen kanon ID)
+│   └── perf_analysis.md             # Catatan profiling performa & termal perangkat
+├── logs/                            # Log recovery & perbandingan zip (termasuk recovery_20260913.log)
 ├── media/
-│   └── ack-build-kernel/             # Laporan HTML benchmark + screenshot
-├── CITATION.cff / CODE_OF_CONDUCT.md / CONTRIBUTING.md / SECURITY.md
-├── CHANGELOG.md / LICENSE / README.md / README.id.md
+│   └── ack-build-kernel/            # Laporan HTML benchmark historis v1 & screenshot
+├── modules/                         # Modul tuning performa pendamping (opsional untuk pengguna root)
+├── patches/
+│   ├── 001.GKI-below-6.12-fix_sysvipc_kabi_6_7_8.patch
+│   └── 0001-kbuild-Add-AutoFDO-support-for-Clang-build-ACK-6.1.patch
+├── scripts/
+│   └── ci/
+│       ├── pins.env                 # Pin commit ACK, Neutron Clang & checksum antman
+│       ├── build-kernel.sh          # Skrip build ack-clean bersama (CI & lokal) + gerbang kABI
+│       ├── build-boot-image.sh      # Repack Image menjadi fla-boot-*.img untuk uji RAM fastboot
+│       └── patch_kernel_mmap.py     # Patcher MMAP sintetis untuk konversi perf.data AutoFDO
+├── template/                        # Zip template AK3 referensi
+├── flavenz_tools.sh                 # CLI interaktif di perangkat (dashboard, AutoFDO, dynamic GitHub DL)
+├── flavenz_diag.sh                  # Skrip diagnostic dump di perangkat
+├── flavenz_perf.sh                  # Skrip tuning userspace pendamping
+├── CHANGELOG.md / CITATION.cff / CODE_OF_CONDUCT.md / CONTRIBUTING.md
+├── LICENSE / README.md / README.id.md / SECURITY.md
 ```
 
-> Source kernel dan toolchain build **tidak disimpan** di repo ini — semuanya diunduh workflow saat build (source kernel per flavor, Neutron Clang, KernelSU Next, SUSFS). AnyKernel3 di-vendor di `anykernel/`.
+> Source ACK upstream (`android14-6.1-lts` @ `0c3d559bcd85`) dan Neutron Clang diunduh serta diverifikasi checksum-nya saat build; `configs/`, `patches/`, dan `anykernel/` di-vendor langsung di repo ini untuk build yang deterministik.
 
 ---
 
-## 📊 Benchmark
+## 📦 Unduhan & Cara Flash
 
-Hasil nyata build **ack-full** (di-flash langsung dari zip release, terverifikasi stabil):
+### 1. Unduh & Verifikasi Integritas
+1. Buka **[GitHub Releases](https://github.com/ZxAlif-ID/Flavenz-Kernel-Peridot/releases)** (atau gunakan `flavenz_tools.sh` di perangkat).
+2. Pilih rilis **Stabil (`vMAJOR.MINOR.PATCH`)** untuk pemakaian harian; prerelease (`-rc.N` / `-afdo.N`) hanya terverifikasi kompilasi.
+3. Unduh `Flavenz-Peridot-v<VER>-ack-clean-gki6.1.138-droidspaces-<DATE>.zip` dan `SHA256SUMS.txt`.
+4. Verifikasi integritas: `sha256sum -c SHA256SUMS.txt`.
 
-| AnTuTu V12.0.1 | Tanpa cooler | Dengan cooler | Δ |
+### 2. Disarankan: Uji Boot RAM-Only (`fastboot boot`)
+Sebelum mem-flash secara permanen — terutama untuk prerelease `-rc.N` atau `-afdo.N` — uji via `fla-boot-*.img` (dihasilkan oleh workflow Boot-Test Image menggunakan header `boot.img` stock Anda):
+```bash
+fastboot boot fla-boot-<DATE>.img
+```
+Perintah ini menjalankan kernel dari RAM tanpa menulis ke partisi; reboot biasa langsung mengembalikan kernel sebelumnya.
+
+### 3. Flash via Custom Recovery (`boot` saja)
+1. Reboot ke custom recovery (**OrangeFox**, **TWRP**, atau **NEBULA**).
+2. **Backup partisi `boot` dan `init_boot`** sebelum melanjutkan.
+3. Flash `Flavenz-Peridot-v<VER>-ack-clean-gki6.1.138-droidspaces-<DATE>.zip` (hanya mem-flash `boot`; `init_boot` tidak tersentuh).
+4. Wipe Dalvik/Cache (opsional) dan reboot ke System.
+5. *(Opsional)* Pertahankan `init_boot` stock non-root, atau patch `init_boot` milik ROM Anda sendiri secara terpisah dengan root LKM pilihan (**BakaSU**, **KernelSU LKM**, atau **Magisk**).
+
+---
+
+## 📊 Benchmark — Referensi Historis (`v1 ack-full`)
+
+> [!NOTE]
+> Skor AnTuTu V12.0.1 di bawah adalah **Referensi Historis dari `v1` (`ack-full`, rilis `Flavenz-20260910`)**. Benchmark khusus **`v2` (`ack-clean`)** akan dipublikasikan setelah `v2.0.0` terverifikasi di perangkat pada berbagai ROM target.
+
+| AnTuTu V12.0.1 (`v1 ack-full`) | Tanpa cooler | Dengan cooler | Δ |
 |---|---:|---:|---:|
 | **Total** | 1,644,070 | **1,813,737** | **+10,3%** |
 | CPU | 471,867 | 545,611 | +15,6% |
@@ -85,56 +184,18 @@ Hasil nyata build **ack-full** (di-flash langsung dari zip release, terverifikas
 | Memory | 353,002 | 400,412 | +13,4% |
 | UX | 372,575 | 421,208 | +13,1% |
 
-Suhu puncak: 40,3°C → 33,8°C dengan cooler aktif (−6,5°C). Rincian penuh, data termal/baterai, dan laporan HTML live: **[docs/benchmark/benchmark-ack.md](docs/benchmark/benchmark-ack.md)** — versi interaktif: [media/ack-build-kernel/Antutu-Ack.html](media/ack-build-kernel/Antutu-Ack.html) (atau [laman GitHub Pages](https://zxalif-id.github.io/Flavenz-Kernel-Peridot/)).
+Suhu puncak: `40,3°C` → `33,8°C` dengan cooler aktif (`−6,5°C`). Rincian historis lengkap: **[docs/benchmark/benchmark-ack.md](docs/benchmark/benchmark-ack.md)** · HTML interaktif: **[media/ack-build-kernel/Antutu-Ack.html](media/ack-build-kernel/Antutu-Ack.html)** · **[GitHub Pages](https://zxalif-id.github.io/Flavenz-Kernel-Peridot/)**.
 
 ---
 
-## 📦 Unduhan
+## ⚙️ Sorotan Pipeline Build
 
-### GitHub Releases (disarankan — satu zip flashable, tanpa nesting)
+- **Satu Skrip Build Bersama (`scripts/ci/build-kernel.sh` + `scripts/ci/pins.env`):** CI dan build lokal memakai pin commit ACK (`0c3d559bcd85`), Neutron Clang (`30062026`) + verifikasi SHA-256 `antman`, `gki_defconfig` bawaan ACK + `configs/flavenz-droidspaces.fragment` (tanpa clone Mohithash karena driver board Xiaomi/QTI ada di `vendor_dlkm` ROM), supresi warning Clang 23 di `scripts/Makefile.extrawarn`, dan gerbang kABI yang identik.
+- **Timestamp Build Sinkron ROM (`rom_build_date`):** Menurunkan `KBUILD_BUILD_TIMESTAMP` dari `ro.build.date` / `ro.build.date.utc` ROM target agar `uname -a` selaras dengan metadata build sistem (mencegah Duck Detector build-time drift).
+- **Perbaikan Deteksi Slot Bootconfig OrangeFox:** Folder `anykernel/` vendored memakai `block=boot` + `is_slot_device=auto` dan menambal `tools/ak3-core.sh` dengan fallback `/system/bin/getprop` dan parsing `/proc/bootconfig`.
+- **Gerbang Keamanan Prerelease:** Workflow rilis default memakai `--prerelease` (`compile-verified != boot-tested`). Promosi stabil (`vMAJOR.MINOR.PATCH`) menolak suffix `-` prerelease dan mewajibkan konfirmasi eksplisit.
 
-Setiap build sukses otomatis menerbitkan **GitHub Release** — build stabil `Flavenz-YYYYMMDD`, eksperimen AutoFDO sebagai **prerelease** `Flavenz-YYYYMMDD-afdo` — berisi:
-
-- `Peridot-Kernel-ACK-…-YYYYMMDD.zip` (ack-full) — zip flashable mentah
-- `SHA256SUMS.txt` — checksum untuk verifikasi integritas sebelum flash
-
-1. Buka **Releases**.
-2. Unduh **satu** zip untuk flavor pilihan — langsung bisa di-flash, tanpa ekstrak tambahan.
-3. (Opsional) Verifikasi: `sha256sum -c SHA256SUMS.txt`.
-
-### Artifact Actions (alternatif)
-
-Zip juga di-upload sebagai artifact run (**Actions** → run hijau terbaru → Artifacts). Catatan: artifact GitHub selalu dibungkus zip luar (`<artifact>.zip` → ekstrak → zip flashable di dalam), jadi lebih baik lewat Releases.
-
-### Penamaan Zip
-
-- `Peridot-Kernel-ACK-KSUNext-5dfc3359-SUSFS-v2.3.0-droidspaces-YYYYMMDD.zip`
-
----
-
-## ⚙️ Cara Flash
-
-1. Unduh zip `Peridot-Kernel-*.zip` untuk flavor pilihan.
-2. Reboot ke custom recovery (TWRP, OrangeFox, atau NEBULA recovery).
-3. (Disarankan) Backup partisi **boot** dan **init_boot** terlebih dulu.
-4. Flash zip.
-5. Wipe Dalvik/Cache (opsional).
-6. Reboot ke System.
-
-> Rilis `Flavenz-20260910` (ack-full) sudah diuji: di-flash langsung dari asset release → boot stabil, Duck Detector bersih, benchmark AnTuTu terdokumentasi (lihat [Benchmark](#-benchmark)).
-
----
-
-## 🛠️ Pipeline Build
-
-Workflow GitHub Actions otomatis penuh (`.github/workflows/build-droidspaces.yml`):
-
-- Trigger manual via **workflow_dispatch** (Actions → Run workflow).
-- Matrix **1 job**: `ack-full` (flavor lama `guidix-full` dihapus 2026-09-13 — bootloop on-device).
-- Langkah: free disk space → install dependencies → setup Neutron Clang (+ antman patch glibc) → clone source kernel per flavor → apply config Droidspaces + ThinLTO → apply patch kABI SYSVIPC → setup KernelSU Next 5dfc3359 (pershoot dev-susfs, pinned commit) → setup SUSFS v2.3.0 (vendored patch, fail-hard) → build (`Image`, `Image.gz`, `dtbs`) dengan **timestamp build sinkron ROM** (input `rom_build_date` — menjaga `uname -a` selaras tanggal build ROM agar integrity checker seperti Duck Detector tidak menandai drift) → package zip AnyKernel3 (folder `anykernel/` vendor + `anykernel.sh` generate) → upload artifact.
-- **Job release**: setelah job matrix sukses, job `release` menerbitkan zip flashable mentah + `SHA256SUMS.txt` ke GitHub Releases (tag `Flavenz-YYYYMMDD`, atau `Flavenz-YYYYMMDD-afdo` bertanda prerelease untuk run AutoFDO) lengkap dengan catatan rilis — tanpa zip-dalam-zip.
-
-Lihat `docs/kernel-context.md` (atau [terjemahan Inggris](docs/kernel-context.en.md)) untuk rincian teknis penuh dan log error-fix.
+Lihat **[docs/kernel-context.md](docs/kernel-context.md)** (kanon ID) atau **[docs/kernel-context.en.md](docs/kernel-context.en.md)** (EN) untuk arsitektur teknis lengkap dan log insiden historis.
 
 ---
 
@@ -142,50 +203,40 @@ Lihat `docs/kernel-context.md` (atau [terjemahan Inggris](docs/kernel-context.en
 
 | Dokumen | Bahasa | Isi |
 |---|---|---|
-| [README.md](README.md) | English | Ikhtisar, unduhan, flash, pipeline build |
-| [docs/kernel-context.md](docs/kernel-context.md) | Bahasa Indonesia (kanon) | Riset device/kernel, config, log error-fix |
-| [docs/kernel-context.en.md](docs/kernel-context.en.md) | English | Terjemahan file tersebut |
-| [docs/benchmark/benchmark-ack.md](docs/benchmark/benchmark-ack.md) | EN + ID | Benchmark AnTuTu ack-full (data + metode) |
-| [CHANGELOG.md](CHANGELOG.md) | English | Perubahan penting per rilis |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | EN + ID | Cara melaporkan bug & berkontribusi |
-| [SECURITY.md](SECURITY.md) | EN + ID | Kebijakan pelaporan kerentanan |
+| [README.md](README.md) | English | Ikhtisar, peringatan keselamatan, panduan `boot`/`init_boot`, unduhan |
+| [docs/kernel-context.md](docs/kernel-context.md) | Bahasa Indonesia (kanon) | Arsitektur v2.0.0, matriks kABI, gerbang CI, log error historis |
+| [docs/kernel-context.en.md](docs/kernel-context.en.md) | English | Terjemahan penuh `docs/kernel-context.md` |
+| [docs/benchmark/benchmark-ack.md](docs/benchmark/benchmark-ack.md) | EN + ID | Data benchmark historis `v1 ack-full` AnTuTu V12.0.1 |
+| [docs/perf_analysis.md](docs/perf_analysis.md) | Bahasa Indonesia | Catatan profiling performa & termal perangkat |
+| [CHANGELOG.md](CHANGELOG.md) | English | Riwayat rilis SemVer 2.0.0 & Keep a Changelog 1.1.0 |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | EN + ID | Panduan pelaporan bug & PR |
+| [SECURITY.md](SECURITY.md) | EN + ID | Kebijakan pelaporan kerentanan secara privat |
 
 ---
 
 ## ⚠️ Disclaimer
 
 > [!IMPORTANT]
-> **Ini proyek pribadi, non-komersial.** Disediakan **APA ADANYA**, **tanpa jaminan** dalam bentuk apa pun, tersurat maupun tersirat.
+> **Ini proyek hobi solo, non-komersial.** Disediakan **APA ADANYA (AS-IS)**, **tanpa jaminan** dalam bentuk apa pun, tersurat maupun tersirat, serta **tanpa tim tester khusus maupun SLA**.
 >
-> - **Kamu bertanggung jawab penuh atas apa pun yang kamu lakukan dengan kernel ini.** Kesalahan, error, kerusakan, kehilangan data, atau **kerusakan device/sistem** (bootloop, hard brick, insiden keamanan, dll.) adalah **risiko dan tanggung jawab kamu sepenuhnya**.
-> - **Keamanan tidak dijamin.** Kernel tidak diaudit formal maupun diverifikasi aman. Flash sesuai pertimbangan sendiri.
-> - Selalu backup penuh (boot, init_boot, dan data) sebelum mem-flash apa pun.
-> - Dengan mengunduh dan mem-flash artifact/rilis dari repositori ini, kamu mengakui dan menerima tanggung jawab penuh atas hasilnya.
+> - **Anda bertanggung jawab penuh atas apa pun yang Anda lakukan dengan kernel ini.** Bootloop, soft/hard brick, kehilangan data, atau ketidakstabilan sistem adalah **risiko Anda sepenuhnya**.
+> - **Keamanan tidak diaudit formal maupun dijamin.** Flash sesuai pertimbangan sendiri.
+> - Selalu backup partisi **`boot`** dan **`init_boot`** (serta data pribadi) sebelum mem-flash, dan uji prerelease lewat `fastboot boot` RAM-only terlebih dulu.
 
 ---
 
 ## 🤝 Kredit & Ucapan Terima Kasih
 
-- **Google**: Android Common Kernel (ACK)
-- **Qualcomm**: source platform SM8635
-- **Mohithash**: defconfig kernel peridot
-- **KernelSU Next Team**: implementasi KSUNext
-- **simonpunk**: framework penyembunyian root SUSFS
-- **ravindu644 / Droidspaces**: arsitektur namespace container & patch kABI
-- **Flavenz / ZxAlif-ID**: maintenance, tuning, dan packaging
+- **Google:** Android Common Kernel (`android14-6.1-lts`)
+- **Qualcomm:** Baseline platform Snapdragon 8s Gen 3 (`SM8635`)
+- **Mohithash:** Referensi awal defconfig GKI `peridot`
+- **ravindu644 / Droidspaces:** Arsitektur namespace container & patch kABI SYSVIPC GKI 6.1
+- **osm0sis:** Framework dasar AnyKernel3
+- **Flavenz / ZxAlif-ID:** Pemeliharaan, rekayasa CI, gerbang kABI, dan packaging
 
 ---
 
 ## 📄 Lisensi
 
 Didistribusikan di bawah **GNU General Public License v2.0** — lihat [LICENSE](LICENSE).
-Source kernel milik proyek upstream masing-masing (Google ACK, Qualcomm CodeLinaro, Xiaomi MiCode, KernelSU Next, SUSFS).
-
-## ⚖️ Terverifikasi Di
-
-| Item | Nilai |
-|---|---|
-| Perangkat | POCO F6 / Redmi Turbo 3 (`peridot`) |
-| ROM | Port HyperOS 3 (Android 16), tanggal build 2026-07-01 |
-| Kernel | `6.1.138-android14-11` GKI, Neutron Clang 30062026, ThinLTO |
-| Terverifikasi | Release [Flavenz-20260910](https://github.com/ZxAlif-ID/Flavenz-Kernel-Peridot/releases/tag/Flavenz-20260910) `ack-full`: di-flash dari asset release, boot stabil, AnTuTu V12.0.1 (lihat [Benchmark](#-benchmark)) |
+Source kernel upstream milik proyek masing-masing (Google ACK, Linux Kernel, Droidspaces, AnyKernel3).

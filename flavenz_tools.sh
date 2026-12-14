@@ -1,10 +1,10 @@
 #!/system/bin/sh
 # ╔══════════════════════════════════════════════╗
-# ║   FLAVENZ KERNEL TOOLS — v1.0.0              ║
-# ║   SM8635 Peridot · Termux · interactive CLI  ║
+# ║   FLAVENZ KERNEL TOOLS — v2.0.0              ║
+# ║   SM8635 Peridot · ack-clean · Droidspaces   ║
 # ╚══════════════════════════════════════════════╝
 # Usage: sh /sdcard/flavenz_tools.sh
-# Auto-escalate ke root via su jika bukan root
+# Auto-escalate ke root via su jika bukan root (fitur root/tuning opsional)
 
 # ─── AUTO SU ───────────────────────────────────
 if [ "$(id -u)" != "0" ]; then
@@ -12,7 +12,7 @@ if [ "$(id -u)" != "0" ]; then
 fi
 
 # ─── CONSTANTS ────────────────────────────────
-VERSION="1.2.0"
+VERSION="2.0.0"
 PROFILE_DIR="/sdcard/Project/Kernel/Profile"
 DOWNLOAD_DIR="/sdcard/Download"
 GH_REPO="ZxAlif-ID/Flavenz-Kernel-Peridot"
@@ -71,15 +71,18 @@ dashboard() {
   KVER=$(uname -r 2>/dev/null || echo "unknown")
   printf "  ${WH}${BOLD}Kernel${R}        ${CY}$KVER${R}\n"
 
-  # KSU
+  # Root / LKM stack (v2 ack-clean bersifat init_boot-agnostic)
   KSU_VER=$(cat /proc/kernelsu 2>/dev/null | head -1 || echo "N/A")
-  KSU_STATUS=""
-  if [ -d /data/adb/ksu ] || [ -f /proc/kernelsu ]; then
-    KSU_STATUS="${G}ACTIVE${R}"
+  if [ -d /data/adb/bakasu ]; then
+    ROOT_STATUS="${G}BAKASU (LKM)${R}"
+  elif [ -d /data/adb/ksu ] || [ -f /proc/kernelsu ]; then
+    ROOT_STATUS="${G}KSU / LKM${R} ${DM}(${KSU_VER})${R}"
+  elif [ -d /data/adb/magisk ]; then
+    ROOT_STATUS="${G}MAGISK${R}"
   else
-    KSU_STATUS="${RD}NOT FOUND${R}"
+    ROOT_STATUS="${DM}NON-ROOT / STOCK init_boot${R}"
   fi
-  printf "  ${WH}${BOLD}KSU-Next${R}      $KSU_STATUS ${DM}($KSU_VER)${R}\n"
+  printf "  ${WH}${BOLD}Root / LKM${R}    %b\n" "$ROOT_STATUS"
 
   # Module
   if [ -d /data/adb/modules/flavenz_perf ] && \
@@ -424,7 +427,7 @@ run_diag() {
   # Cek script diag
   DIAG_SH=""
   for p in /sdcard/flavenz_diag.sh /data/local/tmp/flavenz_diag.sh \
-           /data/data/com.termux/files/home/flavenz_diag.sh; do
+           "${HOME}/flavenz_diag.sh"; do
     [ -f "$p" ] && DIAG_SH="$p" && break
   done
 
@@ -548,11 +551,15 @@ download_file() {
     if [ -n "$_sha_url" ]; then
       nl
       info "Verifikasi checksum SHA256..."
-      _expected=$(curl -sL "$_sha_url" 2>/dev/null | grep "$_name" | awk '{print $1}')
+      _expected=$(curl -sL "$_sha_url" 2>/dev/null | awk -v f="$_name" '$2 == f || $2 == ("./" f) {print $1; exit}')
+      if [ -z "$_expected" ]; then
+        _expected=$(curl -sL "$_sha_url" 2>/dev/null | grep -F "$_name" | head -1 | awk '{print $1}')
+      fi
       if [ -n "$_expected" ]; then
         _actual=$(sha256sum "$_dest" 2>/dev/null | awk '{print $1}')
         if [ "$_expected" = "$_actual" ]; then
-          ok "SHA256 Cocok: ${G}${_actual:0:16}...${R} (VERIFIED)"
+          _short=$(printf '%.16s' "$_actual")
+          ok "SHA256 Cocok: ${G}${_short}...${R} (VERIFIED)"
         else
           warn "SHA256 Mismatch!"
           dim "Expected : ${_expected}"
@@ -586,8 +593,8 @@ fetch_github_data() {
   /"tag_name":/ {
     if (tag != "" && zip_url != "") {
       print tag "|" prerelease "|" zip_name "|" zip_url "|" sha_url
-      zip_url = ""; sha_url = ""; zip_name = ""
     }
+    zip_url = ""; sha_url = ""; zip_name = ""; prerelease = ""
     s = $0; sub(/.*"tag_name":[ \t]*"/, "", s); sub(/".*/, "", s)
     tag = s
   }
@@ -597,7 +604,11 @@ fetch_github_data() {
   }
   /"browser_download_url":/ {
     s = $0; sub(/.*"browser_download_url":[ \t]*"/, "", s); sub(/".*/, "", s)
-    if (s ~ /\.zip$/) {
+    if (s ~ /Flavenz-Peridot-.*\.zip$/) {
+      zip_url = s
+      n = split(s, parts, "/")
+      zip_name = parts[n]
+    } else if (zip_url == "" && s ~ /\.zip$/) {
       zip_url = s
       n = split(s, parts, "/")
       zip_name = parts[n]
@@ -632,7 +643,14 @@ fetch_github_data() {
   MOD_NAME=""; MOD_URL=""
 
   if [ -n "$REL_LIST" ]; then
-    _afdo_entry=$(echo "$REL_LIST" | grep -i "afdo" | head -1)
+    # Prioritas v2 (SemVer tag v* + Flavenz-Peridot-*.zip), fallback ke legacy v1 (Flavenz-2026*)
+    _afdo_entry=$(echo "$REL_LIST" | grep -E "^v[0-9].*afdo" | head -1)
+    if [ -z "$_afdo_entry" ]; then
+      _afdo_entry=$(echo "$REL_LIST" | grep -E "^v[0-9].*\|true\|.*Flavenz-Peridot-" | head -1)
+    fi
+    if [ -z "$_afdo_entry" ]; then
+      _afdo_entry=$(echo "$REL_LIST" | grep -i "afdo" | head -1)
+    fi
     if [ -z "$_afdo_entry" ]; then
       _afdo_entry=$(echo "$REL_LIST" | grep "|true|" | head -1)
     fi
@@ -643,7 +661,10 @@ fetch_github_data() {
       AFDO_SHA=$(echo "$_afdo_entry" | cut -d'|' -f5)
     fi
 
-    _stable_entry=$(echo "$REL_LIST" | grep "|false|" | head -1)
+    _stable_entry=$(echo "$REL_LIST" | grep -E "^v[0-9].*\|false\|.*Flavenz-Peridot-" | head -1)
+    if [ -z "$_stable_entry" ]; then
+      _stable_entry=$(echo "$REL_LIST" | grep "|false|" | head -1)
+    fi
     if [ -n "$_stable_entry" ]; then
       STABLE_TAG=$(echo "$_stable_entry" | cut -d'|' -f1)
       STABLE_ZIP=$(echo "$_stable_entry" | cut -d'|' -f3)
@@ -657,7 +678,7 @@ fetch_github_data() {
     MOD_URL=$(echo "$MOD_LIST" | head -1 | cut -d'|' -f2)
   fi
 
-  # Fallback jika offline / rate limited
+  # Fallback jika offline / rate limited (legacy v1 archive)
   if [ -z "$AFDO_URL" ]; then
     AFDO_TAG="Flavenz-20261017-afdo"
     AFDO_ZIP="Peridot-Kernel-ACK-AutoFDO-KSUNext-f8ab5e81-SUSFS-v2.3.0-droidspaces-20261017.zip"
@@ -677,7 +698,7 @@ fetch_github_data() {
     MOD_URL="https://raw.githubusercontent.com/${GH_REPO}/main/modules/${MOD_NAME}"
   fi
 
-  # KSU-Next Manager APK Matching UAPI 6 (v3.4.2-33391)
+  # KSU-Next Manager APK (Legacy v1 ack-full ONLY — v2 ack-clean init_boot-agnostic)
   APK_NAME="KernelSU_Next_v3.4.2-36-g16be0f72-spoofed_33391-release.apk"
   APK_URL="https://github.com/${GH_REPO}/releases/download/Flavenz-20261017-afdo/${APK_NAME}"
   APK_SHA="84642c3966f323af30766f0dfe5881653d33ec4bc76e8eb4130cd6763aa635db"
@@ -697,25 +718,26 @@ download_manager() {
     sep
     nl
     printf "  ${WH}Folder Tujuan:${R} ${CY}${DOWNLOAD_DIR}/${R}\n"
+    dim "  v2 ack-clean: boot-only + Droidspaces (init_boot-agnostic; root LKM opsional)"
     nl
     sep
-    printf "  ${CY}${BOLD}[1] Latest AutoFDO Kernel${R} ${YL}(Rekomendasi)${R}\n"
+    printf "  ${CY}${BOLD}[1] Latest Prerelease / AutoFDO Kernel${R} ${YL}(Compile-verified only)${R}\n"
     printf "      Tag  : ${G}${AFDO_TAG}${R} ${DM}(Pre-release)${R}\n"
     printf "      File : ${WH}${AFDO_ZIP}${R}\n"
     nl
-    printf "  ${CY}${BOLD}[2] Latest Stable Kernel${R}\n"
+    printf "  ${CY}${BOLD}[2] Latest Stable Kernel${R} ${G}(Boot-verified)${R}\n"
     printf "      Tag  : ${G}${STABLE_TAG}${R} ${DM}(Stable)${R}\n"
     printf "      File : ${WH}${STABLE_ZIP}${R}\n"
     nl
     printf "  ${CY}${BOLD}[3] Latest Performance Module${R}\n"
     printf "      File : ${WH}${MOD_NAME}${R}\n"
-    printf "      Tipe : ${DM}KSU-Next Magisk Module (X4 + uclamp + GPU + zstd)${R}\n"
+    printf "      Tipe : ${DM}Rooted Magisk/KSU/BakaSU Module (X4 + uclamp + GPU + zstd)${R}\n"
     nl
-    printf "  ${MG}${BOLD}[4] KSU-Next Manager APK (v3.4.2-33391 UAPI 6)${R} ${YL}(Matching Kernel)${R}\n"
+    printf "  ${MG}${BOLD}[4] KSU-Next Manager APK (v3.4.2-33391 UAPI 6)${R} ${YL}[Legacy v1 only]${R}\n"
     printf "      File : ${WH}${APK_NAME}${R}\n"
-    printf "      Tipe : ${DM}Official Spoofed APK (Cocok persis UAPI 6 kernel driver)${R}\n"
+    printf "      Tipe : ${DM}Legacy v1 (ack-full) only — tidak diperlukan untuk v2 ack-clean${R}\n"
     nl
-    printf "  ${G}${BOLD}[5] Download Semua (Kernel + Perf Module + Manager APK)${R}\n"
+    printf "  ${G}${BOLD}[5] Download Kernel + Perf Module${R} ${DM}(v2 ack-clean bundle)${R}\n"
     printf "  ${WH}${BOLD}[6] Pilih dari Daftar Semua Release${R}\n"
     printf "  ${WH}${BOLD}[7] Ganti Folder Download${R} ${DM}(saat ini: ${DOWNLOAD_DIR})${R}\n"
     printf "  ${CY}${BOLD}[8] Refresh Data GitHub${R}\n"
@@ -736,22 +758,22 @@ download_manager() {
         download_file "$MOD_URL" "${DOWNLOAD_DIR}/${MOD_NAME}" ""
         press_any ;;
       4)
+        warn "Opsi [4] hanya untuk rilis Legacy v1 (ack-full). v2 ack-clean memakai LKM pilihan sendiri."
         download_file "$APK_URL" "${DOWNLOAD_DIR}/${APK_NAME}" "$APK_SHA"
         nl
         ok "APK tersimpan di: ${CY}${DOWNLOAD_DIR}/${APK_NAME}${R}"
-        info "Silakan buka file manager di HP dan install APK di atas untuk update KSU Manager!"
+        info "Silakan buka file manager di HP dan install APK jika memakai Legacy v1."
         press_any ;;
       5)
-        download_file "$AFDO_URL" "${DOWNLOAD_DIR}/${AFDO_ZIP}" "$AFDO_SHA"
+        download_file "$STABLE_URL" "${DOWNLOAD_DIR}/${STABLE_ZIP}" "$STABLE_SHA"
         download_file "$MOD_URL" "${DOWNLOAD_DIR}/${MOD_NAME}" ""
-        download_file "$APK_URL" "${DOWNLOAD_DIR}/${APK_NAME}" "$APK_SHA"
         nl
         ok "Semua file tersimpan di: ${CY}${DOWNLOAD_DIR}/${R}"
-        info "Langkah instalasi:"
-        dim "  1. Install APK ${APK_NAME} (Manager UAPI 6 matching kernel)"
-        dim "  2. Flash ${AFDO_ZIP} via Recovery / KSU Manager (init_boot only)"
-        dim "  3. Reboot sistem"
-        dim "  4. Install ${MOD_NAME} via KSU-Next Manager (Modules -> Install)"
+        info "Langkah instalasi v2 ack-clean:"
+        dim "  1. Backup partisi boot & init_boot terlebih dulu"
+        dim "  2. Flash ${STABLE_ZIP} via Custom Recovery (mem-flash boot saja)"
+        dim "  3. Biarkan init_boot stock (non-root) atau patch LKM (BakaSU/KSU-LKM/Magisk)"
+        dim "  4. Reboot, lalu install ${MOD_NAME} jika menggunakan root module manager"
         press_any ;;
       6)
         banner
