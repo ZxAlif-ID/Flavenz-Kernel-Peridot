@@ -142,6 +142,12 @@ class TestFlavenzV21Contracts(unittest.TestCase):
         # Ensure AutoFDO cannot be accidentally enabled on bakasu-susfs
         self.assertIn("AutoFDO is disabled for bakasu-susfs", script)
 
+    def test_build_kernel_sets_kmi_localversion_and_prevents_dirty_banner(self) -> None:
+        script = (ROOT / "scripts/ci/build-kernel.sh").read_text(encoding="utf-8")
+        self.assertIn("CONFIG_LOCALVERSION_AUTO is not set", script)
+        self.assertIn('"LOCALVERSION=${kmi_localversion}"', script)
+        self.assertIn("kernelrelease", script)
+
     def test_build_boot_image_supports_flavor(self) -> None:
         script = (ROOT / "scripts/ci/build-boot-image.sh").read_text(encoding="utf-8")
         self.assertIn("FLAVOR=", script)

@@ -167,6 +167,11 @@ prepare_sources() {
   printf '\n' >> "${defconfig}"
   cat "${fragment}" >> "${defconfig}"
 
+  # 1b) Enforce exact GKI KMI localversion (prevents '6.1.138-dirty' banner failure)
+  local kmi_localversion="-${KERNEL_KMI#*-}"
+  printf '\n# CONFIG_LOCALVERSION_AUTO is not set\nCONFIG_LOCALVERSION="%s"\n' "${kmi_localversion}" >> "${defconfig}"
+  : > "${KERNEL_DIR}/.scmversion"
+
   # 2) Apply Clang 23 warning suppressions cleanly to scripts/Makefile.extrawarn
   log "Applying Clang 23 warning suppressions to scripts/Makefile.extrawarn..."
   if ! grep -q 'default-const-init-var-unsafe' "${extrawarn}"; then
@@ -251,6 +256,7 @@ prepare_sources() {
 # ----------------------------------------------------------------------- build
 build_kernel() {
   local clang_bin="${CLANG_DIR}/bin"
+  local kmi_localversion="-${KERNEL_KMI#*-}"
   local -a make_flags=(
     "-j$(nproc)"
     "O=out"
@@ -264,6 +270,7 @@ build_kernel() {
     "OBJCOPY=${clang_bin}/llvm-objcopy"
     "OBJDUMP=${clang_bin}/llvm-objdump"
     "STRIP=${clang_bin}/llvm-strip"
+    "LOCALVERSION=${kmi_localversion}"
     "KCFLAGS=-Wno-default-const-init-var-unsafe -march=armv9.2-a+crypto+dotprod"
   )
 
@@ -275,6 +282,12 @@ build_kernel() {
   pushd "${KERNEL_DIR}" >/dev/null
   log "Running make gki_defconfig..."
   make "${make_flags[@]}" gki_defconfig 2>&1 | tee "${OUT_DIST}/build.log"
+  local actual_krel
+  actual_krel=$(make -s "${make_flags[@]}" kernelrelease)
+  log "Resolved kernelrelease: ${actual_krel}"
+  if [ "${actual_krel}" != "${KERNEL_KMI}" ]; then
+    fail "kernelrelease mismatch before compile: '${actual_krel}' != '${KERNEL_KMI}'"
+  fi
   log "Running make Image Image.gz dtbs..."
   make "${make_flags[@]}" Image Image.gz dtbs 2>&1 | tee -a "${OUT_DIST}/build.log"
   popd >/dev/null
