@@ -93,16 +93,16 @@ diff --git a/fs/exec.c b/fs/exec.c
 index 6999d609d..d2052e43c 100644
 --- a/fs/exec.c
 +++ b/fs/exec.c
-@@ -64,6 +64,9 @@
+@@ -64,5 +64,9 @@
  #include <linux/io_uring.h>
  #include <linux/syscall_user_dispatch.h>
  #include <linux/coredump.h>
++
 +#ifdef CONFIG_KSU_SUSFS
 +#include <linux/susfs_def.h>
 +#endif
  
- #ifndef __GENKSYMS__
- #include <linux/dma-buf.h>
+ #include <linux/uaccess.h>
 @@ -1904,6 +1907,23 @@ static int bprm_execve(struct linux_binprm *bprm,
  	return retval;
  }
@@ -639,7 +639,7 @@ diff --git a/fs/namespace.c b/fs/namespace.c
 index 4d910be7c..572d3c20f 100644
 --- a/fs/namespace.c
 +++ b/fs/namespace.c
-@@ -32,11 +32,21 @@
+@@ -32,10 +32,21 @@
  #include <linux/fs_context.h>
  #include <linux/shmem_fs.h>
  #include <linux/mnt_idmapping.h>
@@ -649,7 +649,7 @@ index 4d910be7c..572d3c20f 100644
  
  #include "pnode.h"
  #include "internal.h"
- #include <trace/hooks/blk.h>
++
  
 +#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
 +extern bool susfs_is_current_ksu_domain(void);
@@ -1156,10 +1156,9 @@ diff --git a/fs/proc/base.c b/fs/proc/base.c
 index 44904de62..cc03392c4 100644
 --- a/fs/proc/base.c
 +++ b/fs/proc/base.c
-@@ -100,6 +100,10 @@
+@@ -100,5 +100,9 @@
  #include <linux/cn_proc.h>
  #include <linux/cpufreq_times.h>
- #include <linux/dma-buf.h>
 +#if defined(CONFIG_KSU_SUSFS_SUS_MAP) || defined(CONFIG_KSU_SUSFS_OPEN_REDIRECT)
 +#include <linux/susfs_def.h>
 +#endif // #if defined(CONFIG_KSU_SUSFS_SUS_MAP) || defined(CONFIG_KSU_SUSFS_OPEN_REDIRECT)
