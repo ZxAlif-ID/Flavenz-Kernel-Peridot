@@ -10,9 +10,13 @@ set -euo pipefail
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(cd "${SCRIPT_DIR}/../.." && pwd)
 
-# Load pinned commits, toolchain URLs, and SHA-256 digests
+# Load pinned commits, toolchain URLs, and SHA-256 digests without clobbering caller flavor
+_CALLER_FLAVOR="${FLAVENZ_FLAVOR:-}"
 # shellcheck source=scripts/ci/pins.env
 source "${SCRIPT_DIR}/pins.env"
+if [ -n "${_CALLER_FLAVOR}" ]; then
+  FLAVENZ_FLAVOR="${_CALLER_FLAVOR}"
+fi
 
 log()  { printf '[flavenz-build] %s\n' "$*"; }
 fail() { printf '::error::[flavenz-build] %s\n' "$*" >&2; exit 1; }

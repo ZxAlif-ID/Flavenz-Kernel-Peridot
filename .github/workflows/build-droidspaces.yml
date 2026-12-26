@@ -132,6 +132,8 @@ jobs:
           chmod +x scripts/ci/build-kernel.sh
           bash -n scripts/ci/build-kernel.sh
           scripts/ci/build-kernel.sh
+          ls -la dist/Flavenz-Peridot-*-"${FLAVENZ_FLAVOR}"-*.zip
+          ls -la dist/Flavenz-Peridot-*-"${FLAVENZ_FLAVOR}"-*-Image
 
       - name: Upload deliverable artifact
         uses: actions/upload-artifact@v4

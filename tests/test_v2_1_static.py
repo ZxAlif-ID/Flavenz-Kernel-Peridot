@@ -142,6 +142,11 @@ class TestFlavenzV21Contracts(unittest.TestCase):
         # Ensure AutoFDO cannot be accidentally enabled on bakasu-susfs
         self.assertIn("AutoFDO is disabled for bakasu-susfs", script)
 
+    def test_pins_env_does_not_override_caller_flavenz_flavor(self) -> None:
+        pins_text = (ROOT / "scripts/ci/pins.env").read_text(encoding="utf-8")
+        self.assertNotRegex(pins_text, r'(?m)^FLAVENZ_FLAVOR="ack-clean"$')
+        self.assertIn('FLAVENZ_FLAVOR="${FLAVENZ_FLAVOR:-ack-clean}"', pins_text)
+
     def test_build_kernel_sets_kmi_localversion_and_prevents_dirty_banner(self) -> None:
         script = (ROOT / "scripts/ci/build-kernel.sh").read_text(encoding="utf-8")
         self.assertIn("CONFIG_LOCALVERSION_AUTO is not set", script)
