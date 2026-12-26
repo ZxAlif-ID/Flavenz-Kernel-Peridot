@@ -1,14 +1,22 @@
 name: Boot-Test Image (fla-boot.img)
 
-# Repack Image (ack-clean) -> fla-boot.img for RAM-only boot testing
+# Repack Image (ack-clean | bakasu-susfs) -> fla-boot.img for RAM-only boot testing
 # via `fastboot boot` before flashing to any device partition.
 # Build logic lives in scripts/ci/build-boot-image.sh (identical locally & in CI).
 
 on:
   workflow_dispatch:
     inputs:
+      flavor:
+        description: "Kernel flavor to repack"
+        required: true
+        type: choice
+        default: "ack-clean"
+        options:
+          - ack-clean
+          - bakasu-susfs
       source_run_id:
-        description: "Run ID of Build Kernel — Peridot (ACK-Clean) (empty = latest successful run on main)"
+        description: "Run ID of Build Kernel — Peridot (Dual-Flavor) (empty = latest successful run on main)"
         required: false
         default: ""
       bootimg_url:
@@ -29,6 +37,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
+      FLAVOR: ${{ github.event.inputs.flavor }}
       SOURCE_RUN_ID: ${{ github.event.inputs.source_run_id }}
       BOOTIMG_URL: ${{ github.event.inputs.bootimg_url }}
       SELFTEST: ${{ github.event.inputs.selftest }}

@@ -61,7 +61,12 @@ elif [ -f "$ROOT/template/boot.img" ]; then
 else
   fail "No boot.img source. Provide BOOTIMG_URL, commit template/boot.img, or set SELFTEST=true."
 fi
-log "MODE=$MODE repo=$REPO"
+FLAVOR="${FLAVOR:-ack-clean}"
+case "$FLAVOR" in
+  ack-clean|bakasu-susfs) ;;
+  *) fail "Invalid FLAVOR: '$FLAVOR' (expected ack-clean or bakasu-susfs)" ;;
+esac
+log "MODE=$MODE flavor=$FLAVOR repo=$REPO"
 
 # ------------------------------------------------------------------- magiskboot
 # Vendored magiskboot (no external download at runtime):
@@ -108,16 +113,16 @@ get_image() {
 
   local art_name
   art_name=$(gh api "repos/$REPO/actions/runs/$run_id/artifacts?per_page=100" \
-    --jq '[.artifacts[] | select(.name | startswith("Flavenz-Peridot-ack-clean-"))] | sort_by(.id) | last | .name // ""') \
+    --jq "[.artifacts[] | select(.name | startswith(\"Flavenz-Peridot-${FLAVOR}-\"))] | sort_by(.id) | last | .name // \"\"") \
     || fail "failed to query artifacts for run $run_id"
 
-  # Fallback to legacy artifact prefix if targeting an older run
-  if [ -z "$art_name" ]; then
+  # Fallback to legacy artifact prefix only when targeting ack-clean on an older run
+  if [ -z "$art_name" ] && [ "$FLAVOR" = "ack-clean" ]; then
     art_name=$(gh api "repos/$REPO/actions/runs/$run_id/artifacts?per_page=100" \
       --jq '[.artifacts[] | select(.name | startswith("Peridot-Kernel-ack-"))] | sort_by(.id) | last | .name // ""') \
       || fail "failed to query fallback artifacts for run $run_id"
   fi
-  [ -n "$art_name" ] || fail "no Flavenz-Peridot-ack-clean-* (or fallback Peridot-Kernel-ack-*) artifact found in run $run_id"
+  [ -n "$art_name" ] || fail "no Flavenz-Peridot-${FLAVOR}-* artifact found in run $run_id"
   log "artifact: $art_name"
 
   rm -rf "$WORK/artifact_dl"

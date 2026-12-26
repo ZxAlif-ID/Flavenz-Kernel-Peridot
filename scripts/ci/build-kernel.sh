@@ -39,8 +39,17 @@ else
   fail "Cannot parse ROM_BUILD_DATE: '${ROM_BUILD_DATE}' (expected epoch, YYYY-MM-DD, or ro.build.date string)"
 fi
 
+FLAVENZ_FLAVOR="${FLAVENZ_FLAVOR:-ack-clean}"
+case "${FLAVENZ_FLAVOR}" in
+  ack-clean|bakasu-susfs) ;;
+  *) fail "Invalid FLAVENZ_FLAVOR: '${FLAVENZ_FLAVOR}' (expected ack-clean or bakasu-susfs)" ;;
+esac
+
 AUTOFDO_MODE="${AUTOFDO_MODE:-false}"
 AUTOFDO_PROFILE="${AUTOFDO_PROFILE:-}"
+if [ "${FLAVENZ_FLAVOR}" = "bakasu-susfs" ] && [ "${AUTOFDO_MODE}" = "true" ]; then
+  fail "AutoFDO is disabled for bakasu-susfs flavor"
+fi
 ZIP_VARIANT="${ZIP_VARIANT:-}"
 SKIP_TOOLCHAIN_SETUP="${SKIP_TOOLCHAIN_SETUP:-false}"
 SKIP_CLONE="${SKIP_CLONE:-false}"
@@ -180,6 +189,52 @@ prepare_sources() {
   git -C "${KERNEL_DIR}" apply --check "${sysvipc_patch}"
   git -C "${KERNEL_DIR}" apply "${sysvipc_patch}"
 
+  # 3b) Opt-in BakaSU v1.0.0 + SUSFS v2.4.0 integration (bakasu-susfs flavor ONLY)
+  if [ "${FLAVENZ_FLAVOR}" = "bakasu-susfs" ]; then
+    local susfs_dir="${ROOT}/patches/susfs"
+    local susfs_patch="${susfs_dir}/50_add_susfs_in_gki-android14-6.1.patch"
+    local bakasu_frag="${ROOT}/configs/flavenz-bakasu-susfs.fragment"
+    [ -f "${susfs_patch}" ] || fail "Missing SUSFS patch: ${susfs_patch}"
+    [ -f "${bakasu_frag}" ] || fail "Missing BakaSU+SUSFS fragment: ${bakasu_frag}"
+
+    log "Verifying vendored SUSFS ${SUSFS_VERSION} (${SUSFS_COMMIT}) digests..."
+    (cd "${susfs_dir}" && printf '%s  %s\n' \
+      "${SUSFS_PATCH_SHA256}" "50_add_susfs_in_gki-android14-6.1.patch" \
+      "${SUSFS_C_SHA256}" "fs/susfs.c" \
+      "${SUSFS_H_SHA256}" "include/linux/susfs.h" \
+      "${SUSFS_DEF_H_SHA256}" "include/linux/susfs_def.h" | sha256sum -c -)
+
+    log "Installing SUSFS ${SUSFS_VERSION} sources & applying patch (fail-hard)..."
+    cp "${susfs_dir}/fs/susfs.c" "${KERNEL_DIR}/fs/susfs.c"
+    cp "${susfs_dir}/include/linux/susfs.h" "${KERNEL_DIR}/include/linux/susfs.h"
+    cp "${susfs_dir}/include/linux/susfs_def.h" "${KERNEL_DIR}/include/linux/susfs_def.h"
+    git -C "${KERNEL_DIR}" apply --check "${susfs_patch}"
+    git -C "${KERNEL_DIR}" apply "${susfs_patch}"
+
+    grep -q 'susfs\.o' "${KERNEL_DIR}/fs/Makefile" || fail "susfs.o missing from fs/Makefile after patch"
+    grep -q 'ksu_selinux_hide_running' "${KERNEL_DIR}/security/selinux/hooks.c" || fail "ksu_selinux_hide_running missing from security/selinux/hooks.c"
+
+    log "Fetching pinned BakaSU ${BAKASU_TAG} (${BAKASU_COMMIT})..."
+    rm -rf "${KERNEL_DIR}/KernelSU" "${KERNEL_DIR}/drivers/kernelsu"
+    git clone --no-checkout "${BAKASU_REPO_URL}" "${KERNEL_DIR}/KernelSU"
+    git -C "${KERNEL_DIR}/KernelSU" checkout --detach "${BAKASU_COMMIT}"
+    local actual_bakasu_sha
+    actual_bakasu_sha=$(git -C "${KERNEL_DIR}/KernelSU" rev-parse HEAD)
+    [ "${actual_bakasu_sha}" = "${BAKASU_COMMIT}" ] || fail "BakaSU SHA mismatch: ${actual_bakasu_sha} != ${BAKASU_COMMIT}"
+
+    ln -s ../KernelSU/kernel "${KERNEL_DIR}/drivers/kernelsu"
+    if ! grep -q 'drivers/kernelsu/Kconfig' "${KERNEL_DIR}/drivers/Kconfig"; then
+      sed -i '/^endmenu$/i source "drivers/kernelsu/Kconfig"' "${KERNEL_DIR}/drivers/Kconfig"
+    fi
+    if ! grep -q 'CONFIG_KSU' "${KERNEL_DIR}/drivers/Makefile"; then
+      printf '\nobj-$(CONFIG_KSU) += kernelsu/\n' >> "${KERNEL_DIR}/drivers/Makefile"
+    fi
+
+    log "Appending configs/flavenz-bakasu-susfs.fragment to gki_defconfig..."
+    printf '\n' >> "${defconfig}"
+    cat "${bakasu_frag}" >> "${defconfig}"
+  fi
+
   # 4) Optional AutoFDO mode
   if [ "${AUTOFDO_MODE}" = "true" ]; then
     [ -f "${autofdo_patch}" ] || fail "Missing AutoFDO backport patch: ${autofdo_patch}"
@@ -278,6 +333,21 @@ verify_gates() {
   if [ "${AUTOFDO_MODE}" = "true" ]; then
     req_pos+=(CONFIG_AUTOFDO_CLANG)
   fi
+  if [ "${FLAVENZ_FLAVOR}" = "bakasu-susfs" ]; then
+    req_pos+=(
+      CONFIG_KSU
+      CONFIG_KSU_SUSFS
+      CONFIG_KSU_MULTI_MANAGER_SUPPORT
+      CONFIG_KSU_SUSFS_SUS_PATH
+      CONFIG_KSU_SUSFS_SUS_MOUNT
+      CONFIG_KSU_SUSFS_SUS_KSTAT
+      CONFIG_KSU_SUSFS_SPOOF_UNAME
+      CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG
+      CONFIG_KSU_SUSFS_OPEN_REDIRECT
+      CONFIG_KSU_SUSFS_SUS_MAP
+      CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
+    )
+  fi
 
   local sym
   gate_log "--- (a) Positive out/.config gate ---"
@@ -290,17 +360,20 @@ verify_gates() {
     fi
   done
 
-  # (b) Negative kABI anti-bootloop & clean-kernel gate
+  # (b) Negative kABI anti-bootloop & flavor-specific gate
   local -a req_neg=(
     CONFIG_CFS_BANDWIDTH
     CONFIG_CGROUP_PIDS
     CONFIG_CGROUP_DEVICE
     CONFIG_BRIDGE_NETFILTER
     CONFIG_NF_TABLES
-    CONFIG_KSU
-    CONFIG_KSU_SUSFS
     CONFIG_BOEFFLA_WL_BLOCKER
   )
+  if [ "${FLAVENZ_FLAVOR}" = "ack-clean" ]; then
+    req_neg+=(CONFIG_KSU CONFIG_KSU_SUSFS)
+  else
+    req_neg+=(CONFIG_KSU_TRACEPOINT_HOOK CONFIG_KSU_MANUAL_HOOK)
+  fi
 
   gate_log ""
   gate_log "--- (b) Negative kABI & clean-kernel gate ---"
@@ -336,20 +409,31 @@ verify_gates() {
     fail "Image missing synced KBUILD_BUILD_TIMESTAMP"
   fi
 
-  local forbidden_hits
+  local ksu_hits susfs_hits
   if command -v strings >/dev/null 2>&1; then
-    forbidden_hits=$(strings "${img}" | grep -iE 'KernelSU|susfs' | head -n 5 || true)
+    ksu_hits=$(strings "${img}" | grep -iE 'KernelSU' | head -n 5 || true)
+    susfs_hits=$(strings "${img}" | grep -iE 'susfs' | head -n 5 || true)
   else
-    forbidden_hits=$(tr -c '[:print:]' '\n' < "${img}" | grep -iE 'KernelSU|susfs' | head -n 5 || true)
+    ksu_hits=$(tr -c '[:print:]' '\n' < "${img}" | grep -iE 'KernelSU' | head -n 5 || true)
+    susfs_hits=$(tr -c '[:print:]' '\n' < "${img}" | grep -iE 'susfs' | head -n 5 || true)
   fi
-  if [ -n "${forbidden_hits}" ]; then
-    gate_log "[FAIL] Forbidden strings found in Image: ${forbidden_hits}"
-    fail "Image contains forbidden KernelSU/susfs strings"
+  if [ "${FLAVENZ_FLAVOR}" = "ack-clean" ]; then
+    if [ -n "${ksu_hits}" ] || [ -n "${susfs_hits}" ]; then
+      gate_log "[FAIL] Forbidden strings found in ack-clean Image: ${ksu_hits} ${susfs_hits}"
+      fail "Image contains forbidden KernelSU/susfs strings"
+    fi
+    gate_log "[PASS] Zero KernelSU/susfs strings in ack-clean Image"
+  else
+    [ -n "${ksu_hits}" ] || { gate_log "[FAIL] Expected KernelSU/BakaSU strings missing in bakasu-susfs Image"; fail "Image missing KernelSU strings"; }
+    [ -n "${susfs_hits}" ] || { gate_log "[FAIL] Expected susfs strings missing in bakasu-susfs Image"; fail "Image missing susfs strings"; }
+    gate_log "[PASS] Verified KernelSU and susfs strings present in bakasu-susfs Image"
   fi
-  gate_log "[PASS] Zero KernelSU/susfs strings in Image"
 
   cp "${gate_log}" "${out_dir}/kabi-gate.log"
   cp "${cfg}" "${OUT_DIST}/config.txt"
+  if [ -f "${out_dir}/Module.symvers" ]; then
+    cp "${out_dir}/Module.symvers" "${OUT_DIST}/Module.symvers"
+  fi
 }
 
 # ------------------------------------------------------------- package & check
@@ -362,6 +446,11 @@ package_deliverables() {
   local raw_img_name="Flavenz-Peridot-v${RELEASE_VERSION}-${FLAVENZ_FLAVOR}${ZIP_VARIANT}-gki6.1.138-Image"
   local zip_path="${OUT_DIST}/${zip_name}"
   local raw_img_path="${OUT_DIST}/${raw_img_name}"
+
+  local root_label="No built-in root"
+  if [ "${FLAVENZ_FLAVOR}" = "bakasu-susfs" ]; then
+    root_label="BakaSU ${BAKASU_TAG} + SUSFS ${SUSFS_VERSION}"
+  fi
 
   pushd "${ROOT}/anykernel" >/dev/null
   printf '%s\n' \
@@ -398,11 +487,11 @@ package_deliverables() {
     'ui_print "|                                                |";' \
     'ui_print "+================================================+";' \
     "ui_print \"|   Flavor : ${FLAVENZ_FLAVOR}${ZIP_VARIANT}  |  Droidspaces GKI 6.1   |\";" \
-    "ui_print \"|   Version: ${RELEASE_VERSION} |  No built-in root      |\";" \
+    "ui_print \"|   Version: ${RELEASE_VERSION} |  ${root_label} |\";" \
     'ui_print "+================================================+";' \
     'ui_print " ";' \
     'split_boot;' \
-    'ui_print ">> Flashing Flavenz Kernel (ack-clean)...";' \
+    "ui_print \">> Flashing Flavenz Kernel (${FLAVENZ_FLAVOR})...\";" \
     'flash_boot;' \
     'ui_print " ";' \
     'ui_print "[DONE] Flash selesai. Wipe Dalvik/Cache lalu reboot.";' \

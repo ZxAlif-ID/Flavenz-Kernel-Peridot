@@ -1,12 +1,21 @@
-name: Build Kernel — Peridot (ACK-Clean)
+name: Build Kernel — Peridot (Dual-Flavor)
 
 on:
   workflow_dispatch:
     inputs:
       release_version:
-        description: "SemVer release version (e.g. 2.0.0-rc.1 for prerelease, 2.0.0 for stable)"
+        description: "SemVer release version (e.g. 2.1.0-rc.1 for prerelease, 2.1.0 for stable)"
         required: true
-        default: "2.0.0-rc.1"
+        default: "2.1.0-rc.1"
+      flavors:
+        description: "Flavor(s) to build (both = ack-clean + bakasu-susfs)"
+        required: true
+        type: choice
+        default: "both"
+        options:
+          - both
+          - ack-clean
+          - bakasu-susfs
       release_channel:
         description: "Publish channel (prerelease, stable, or artifact-only)"
         required: true
@@ -21,7 +30,7 @@ on:
         required: false
         default: "2026-07-23"
       autofdo_profile_url:
-        description: "Optional URL to kernel.afdo AutoFDO profile (empty = standard ACK-Clean build)"
+        description: "Optional URL to kernel.afdo AutoFDO profile (ack-clean ONLY; ignored on bakasu-susfs)"
         required: false
         default: ""
 
@@ -33,10 +42,49 @@ permissions:
   contents: write
 
 jobs:
+  prepare:
+    name: Validate inputs & compute matrix
+    runs-on: ubuntu-24.04
+    outputs:
+      release_version: ${{ steps.validate.outputs.release_version }}
+      flavors_json: ${{ steps.validate.outputs.flavors_json }}
+    steps:
+      - name: Validate release inputs
+        id: validate
+        env:
+          IN_VERSION: ${{ github.event.inputs.release_version }}
+          IN_CHANNEL: ${{ github.event.inputs.release_channel }}
+          IN_FLAVORS: ${{ github.event.inputs.flavors }}
+        run: |
+          set -euo pipefail
+          VER=$(printf '%s' "${IN_VERSION}" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+          if ! printf '%s' "${VER}" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::Invalid SemVer release_version '${VER}'. Expected MAJOR.MINOR.PATCH[-prerelease]."
+            exit 1
+          fi
+          if [ "${IN_CHANNEL}" = "stable" ] && printf '%s' "${VER}" | grep -q '-'; then
+            echo "::error::release_channel='stable' cannot use a prerelease SemVer tag ('${VER}' contains '-')."
+            exit 1
+          fi
+          case "${IN_FLAVORS}" in
+            both)         JSON='["ack-clean","bakasu-susfs"]' ;;
+            ack-clean)    JSON='["ack-clean"]' ;;
+            bakasu-susfs) JSON='["bakasu-susfs"]' ;;
+            *) echo "::error::Invalid flavors '${IN_FLAVORS}'"; exit 1 ;;
+          esac
+          echo "release_version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "flavors_json=${JSON}" >> "$GITHUB_OUTPUT"
+          echo "Validated: version=${VER} channel=${IN_CHANNEL} flavors=${JSON}"
+
   build:
-    name: Build ACK-Clean (GKI 6.1.138)
+    name: Build ${{ matrix.flavor }} (GKI 6.1.138)
+    needs: [prepare]
     runs-on: ubuntu-24.04
     timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        flavor: ${{ fromJson(needs.prepare.outputs.flavors_json) }}
     permissions:
       contents: write
     steps:
@@ -51,25 +99,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Validate release inputs
-        env:
-          IN_VERSION: ${{ github.event.inputs.release_version }}
-          IN_CHANNEL: ${{ github.event.inputs.release_channel }}
-        run: |
-          set -euo pipefail
-          VER=$(printf '%s' "${IN_VERSION}" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
-          if ! printf '%s' "${VER}" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
-            echo "::error::Invalid SemVer release_version '${VER}'. Expected MAJOR.MINOR.PATCH[-prerelease]."
-            exit 1
-          fi
-          if [ "${IN_CHANNEL}" = "stable" ] && printf '%s' "${VER}" | grep -q '-'; then
-            echo "::error::release_channel='stable' cannot use a prerelease SemVer tag ('${VER}' contains '-')."
-            exit 1
-          fi
-          echo "RELEASE_VERSION=${VER}" >> "$GITHUB_ENV"
-          echo "RELEASE_CHANNEL=${IN_CHANNEL}" >> "$GITHUB_ENV"
-          echo "Validated: version=${VER} channel=${IN_CHANNEL}"
-
       - name: Install build dependencies
         run: |
           sudo apt-get update -q
@@ -80,8 +109,8 @@ jobs:
             gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi \
             binutils-aarch64-linux-gnu
 
-      - name: Download AutoFDO profile (optional)
-        if: ${{ github.event.inputs.autofdo_profile_url != '' }}
+      - name: Download AutoFDO profile (ack-clean only)
+        if: ${{ matrix.flavor == 'ack-clean' && github.event.inputs.autofdo_profile_url != '' }}
         env:
           AFDO_URL: ${{ github.event.inputs.autofdo_profile_url }}
         run: |
@@ -90,12 +119,13 @@ jobs:
           [ -s kernel.afdo ] || { echo "::error::Downloaded AutoFDO profile is empty"; exit 1; }
           ls -lh kernel.afdo
 
-      - name: Build & verify ACK-Clean kernel
+      - name: Build & verify ${{ matrix.flavor }} kernel
         env:
-          RELEASE_VERSION: ${{ env.RELEASE_VERSION }}
+          FLAVENZ_FLAVOR: ${{ matrix.flavor }}
+          RELEASE_VERSION: ${{ needs.prepare.outputs.release_version }}
           ROM_BUILD_DATE: ${{ github.event.inputs.rom_build_date }}
-          AUTOFDO_MODE: ${{ github.event.inputs.autofdo_profile_url != '' && 'true' || 'false' }}
-          AUTOFDO_PROFILE: ${{ github.event.inputs.autofdo_profile_url != '' && format('{0}/kernel.afdo', github.workspace) || '' }}
+          AUTOFDO_MODE: ${{ matrix.flavor == 'ack-clean' && github.event.inputs.autofdo_profile_url != '' && 'true' || 'false' }}
+          AUTOFDO_PROFILE: ${{ matrix.flavor == 'ack-clean' && github.event.inputs.autofdo_profile_url != '' && format('{0}/kernel.afdo', github.workspace) || '' }}
           OUT_DIST: ${{ github.workspace }}/dist
         run: |
           set -euo pipefail
@@ -106,7 +136,7 @@ jobs:
       - name: Upload deliverable artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Flavenz-Peridot-ack-clean-${{ env.RELEASE_VERSION }}-${{ env.RELEASEDATE }}
+          name: Flavenz-Peridot-${{ matrix.flavor }}-${{ env.RELEASE_VERSION }}-${{ env.RELEASEDATE }}
           path: |
             dist/Flavenz-Peridot-*.zip
             dist/Flavenz-Peridot-*-Image
@@ -118,101 +148,81 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: build-debug-ack-clean-${{ env.RELEASE_VERSION || 'unknown' }}-${{ env.RELEASEDATE || github.run_id }}
+          name: build-debug-${{ matrix.flavor }}-${{ env.RELEASE_VERSION || 'unknown' }}-${{ env.RELEASEDATE || github.run_id }}
           path: |
             dist/kabi-gate.log
             dist/config.txt
             dist/build-summary.txt
             dist/build.log
+            dist/Module.symvers
             kernel/out/.config
           if-no-files-found: warn
           retention-days: 14
 
   release:
     name: Publish GitHub Release
-    needs: [build]
+    needs: [prepare, build]
     if: ${{ !cancelled() && needs.build.result == 'success' && github.event.inputs.release_channel != 'artifact-only' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
-      - name: Download deliverable artifact
+      - name: Download deliverable artifacts
         uses: actions/download-artifact@v4
         with:
-          pattern: Flavenz-Peridot-ack-clean-*
+          pattern: Flavenz-Peridot-*
           path: artifacts
-          merge-multiple: true
+          merge-multiple: false
 
       - name: Verify archive integrity & prepare release notes
         env:
-          IN_VERSION: ${{ github.event.inputs.release_version }}
+          IN_VERSION: ${{ needs.prepare.outputs.release_version }}
           IN_CHANNEL: ${{ github.event.inputs.release_channel }}
-          IN_AFDO_URL: ${{ github.event.inputs.autofdo_profile_url }}
+          IN_FLAVORS: ${{ github.event.inputs.flavors }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          cd artifacts
+          mkdir -p "${GITHUB_WORKSPACE}/stage"
+          : > "${GITHUB_WORKSPACE}/stage/SHA256SUMS.txt"
+
+          for dir in artifacts/Flavenz-Peridot-*; do
+            [ -d "${dir}" ] || continue
+            (cd "${dir}" && sha256sum -c SHA256SUMS.txt)
+            cp "${dir}"/Flavenz-Peridot-*.zip "${GITHUB_WORKSPACE}/stage/"
+            cp "${dir}"/Flavenz-Peridot-*-Image "${GITHUB_WORKSPACE}/stage/"
+            cat "${dir}/SHA256SUMS.txt" >> "${GITHUB_WORKSPACE}/stage/SHA256SUMS.txt"
+          done
+
+          cd "${GITHUB_WORKSPACE}/stage"
+          sha256sum -c SHA256SUMS.txt
           ls -lh
 
-          [ -f SHA256SUMS.txt ] || { echo "::error::SHA256SUMS.txt missing from deliverables"; exit 1; }
-          sha256sum -c SHA256SUMS.txt
+          for z in Flavenz-Peridot-*.zip; do
+            unzip -t "${z}" >/dev/null
+            unzip -l "${z}" | grep -qE '[[:space:]]anykernel\.sh$' || { echo "::error::anykernel.sh missing inside ${z}"; exit 1; }
+            unzip -l "${z}" | grep -qE '[[:space:]]Image$' || { echo "::error::Image missing inside ${z}"; exit 1; }
+          done
 
-          ZIP_COUNT=$(find . -maxdepth 1 -name 'Flavenz-Peridot-*.zip' | wc -l)
-          IMG_COUNT=$(find . -maxdepth 1 -name 'Flavenz-Peridot-*-Image' | wc -l)
-          [ "${ZIP_COUNT}" -eq 1 ] || { echo "::error::Expected 1 AK3 zip, found ${ZIP_COUNT}"; exit 1; }
-          [ "${IMG_COUNT}" -eq 1 ] || { echo "::error::Expected 1 raw Image, found ${IMG_COUNT}"; exit 1; }
-
-          ZIP_FILE=$(find . -maxdepth 1 -name 'Flavenz-Peridot-*.zip' -printf '%f\n' | head -n1)
-          IMG_FILE=$(find . -maxdepth 1 -name 'Flavenz-Peridot-*-Image' -printf '%f\n' | head -n1)
-
-          unzip -t "${ZIP_FILE}" >/dev/null
-          unzip -l "${ZIP_FILE}" | grep -qE '[[:space:]]anykernel\.sh$' || { echo "::error::anykernel.sh missing inside ${ZIP_FILE}"; exit 1; }
-          unzip -l "${ZIP_FILE}" | grep -qE '[[:space:]]Image$' || { echo "::error::Image missing inside ${ZIP_FILE}"; exit 1; }
-
-          VER=$(printf '%s' "${IN_VERSION}" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
-          TAG="v${VER}"
+          TAG="v${IN_VERSION}"
           echo "REL_TAG=${TAG}" >> "$GITHUB_ENV"
-          echo "ZIP_FILE=${ZIP_FILE}" >> "$GITHUB_ENV"
-          echo "IMG_FILE=${IMG_FILE}" >> "$GITHUB_ENV"
           echo "REL_CHANNEL=${IN_CHANNEL}" >> "$GITHUB_ENV"
 
-          AFDO_LINE="Disabled (standard ACK-Clean build)"
-          if [ -n "${IN_AFDO_URL}" ]; then
-            AFDO_LINE="Enabled (profile applied via CLANG_AUTOFDO_PROFILE)"
-          fi
-
           {
-            printf '%s\n' "## Flavenz Kernel Peridot ${TAG} (ack-clean)"
+            printf '%s\n' "## Flavenz Kernel Peridot ${TAG} (${IN_FLAVORS})"
             printf '%s\n' ""
             printf '%s\n' "> **Hobby Project · No Dedicated Testers · Compile-Verified != Boot-Tested**"
-            printf '%s\n' "> This is an independent hobby kernel build without a dedicated QA/tester pool. A green CI build verifies compilation and kABI gates, NOT on-device boot across every ROM."
-            printf '%s\n' "> Always back up \`boot\` and \`init_boot\` before flashing, and test via \`fastboot boot\` first when possible."
+            printf '%s\n' "> A green CI build verifies compilation and kABI/hook gates, NOT on-device boot across every ROM."
+            printf '%s\n' "> Always back up \`boot\` and \`init_boot\` before flashing, and keep the \`ack-clean\` flavor as instant fallback."
             printf '%s\n' ""
-            printf '%s\n' "### Build Specification"
-            printf '%s\n' "| Field | Value |"
-            printf '%s\n' "|---|---|"
-            printf '%s\n' "| Flavor | \`ack-clean\` |"
-            printf '%s\n' "| Kernel Base | Pure Stock ACK GKI \`6.1.138-android14-11\` (\`0c3d559bcd85\`) |"
-            printf '%s\n' "| Target Device | POCO F6 / Redmi Turbo 3 (\`peridot\`, SM8635) |"
-            printf '%s\n' "| Droidspaces | Enabled (kABI-safe \`SYSVIPC\` slots 6/7/8, namespaces, MACVLAN, IPv6 NAT) |"
-            printf '%s\n' "| Root / Stealth | **None built-in** (NO KernelSU-Next, NO SUSFS) |"
-            printf '%s\n' "| Kernel Tweaks | **None** (stock \`schedutil\`/\`sugov\`, no BORE/ADIOS/BBR/Boeffla) |"
-            printf '%s\n' "| AutoFDO | ${AFDO_LINE} |"
-            printf '%s\n' ""
-            printf '%s\n' "### Root & \`init_boot\` LKM Guidance"
-            printf '%s\n' "- The AnyKernel3 zip flashes **\`boot\` only** (leaving \`init_boot\` untouched)."
-            printf '%s\n' "- If you want root (KernelSU, BakaSU, Magisk), patch your ROM's **\`init_boot.img\`** separately using LKM mode matching \`android14-6.1\`."
-            printf '%s\n' "- Keeping root out of the kernel image preserves clean multi-ROM compatibility (HyperOS, FlymeAIOS, ColorOS, AOSP) and avoids SUSFS mount conflicts with Droidspaces."
+            printf '%s\n' "### Flavors Included"
+            printf '%s\n' "- **\`ack-clean\`**: Pure Stock ACK GKI \`6.1.138-android14-11\` (\`0c3d559bcd85\`) + kABI-safe Droidspaces. Zero built-in root/SUSFS."
+            printf '%s\n' "- **\`bakasu-susfs\`**: Same ACK + Droidspaces base + pinned **BakaSU \`v1.0.0\`** (\`5a0e8dd6\`) + **SUSFS \`v2.4.0\`** (\`7489a211\`, inline hook, AutoFDO disabled)."
             printf '%s\n' ""
             printf '%s\n' "### Assets & Verification"
-            printf '%s\n' "- \`${ZIP_FILE}\` — Flashable AnyKernel3 archive (flash directly, do not extract)"
-            printf '%s\n' "- \`${IMG_FILE}\` — Raw uncompressed GKI kernel \`Image\`"
-            printf '%s\n' "- \`SHA256SUMS.txt\` — Verify with \`sha256sum -c SHA256SUMS.txt\`"
-            printf '%s\n' ""
-            printf '%s\n' "### Flash Steps"
-            printf '%s\n' "1. Back up \`boot\` and \`init_boot\`."
-            printf '%s\n' "2. Reboot to OS once before entering recovery (if coming from another flash), then enter TWRP / OrangeFox."
-            printf '%s\n' "3. Flash \`${ZIP_FILE}\`, wipe Dalvik/Cache, and reboot."
+            for f in Flavenz-Peridot-*.zip Flavenz-Peridot-*-Image; do
+              printf '%s\n' "- \`${f}\`"
+            done
+            printf '%s\n' "- Verify digests with \`sha256sum -c SHA256SUMS.txt\`"
             printf '%s\n' ""
             printf '%s\n' "CI run: ${RUN_URL}"
           } > "${GITHUB_WORKSPACE}/release-notes.md"
@@ -222,7 +232,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          cd artifacts
+          cd "${GITHUB_WORKSPACE}/stage"
           if gh release view "${REL_TAG}" -R "${GITHUB_REPOSITORY}" > /dev/null 2>&1; then
             if [ "${REL_CHANNEL}" = "stable" ]; then
               echo "::error::Stable release ${REL_TAG} already exists; bump SemVer version instead of overwriting."
@@ -242,10 +252,10 @@ jobs:
           gh release create "${REL_TAG}" \
             -R "${GITHUB_REPOSITORY}" \
             --target "${GITHUB_SHA}" \
-            --title "Flavenz Kernel Peridot ${REL_TAG} (ack-clean)" \
+            --title "Flavenz Kernel Peridot ${REL_TAG}" \
             --notes-file "${GITHUB_WORKSPACE}/release-notes.md" \
             "${EXTRA_FLAGS[@]}" \
-            "${ZIP_FILE}" "${IMG_FILE}" SHA256SUMS.txt
+            Flavenz-Peridot-*.zip Flavenz-Peridot-*-Image SHA256SUMS.txt
 
           gh release view "${REL_TAG}" -R "${GITHUB_REPOSITORY}" --json name,tagName,isPrerelease,assets \
             --jq '"\(.name) [\(.tagName)] prerelease=\(.isPrerelease) assets: " + ([.assets[].name] | join(", "))'

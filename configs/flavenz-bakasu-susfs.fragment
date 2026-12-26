@@ -1,0 +1,31 @@
+# =============================================================================
+# Flavenz Kernel Peridot (v2.1.0 bakasu-susfs) — Opt-in BakaSU + SUSFS Fragment
+# Layered strictly AFTER configs/flavenz-droidspaces.fragment.
+# Never applied to the ack-clean flavor.
+#
+# Pinned inputs (see scripts/ci/pins.env):
+#   - BakaSU  : v1.0.0 (5a0e8dd6cbfe62690d8060a3c3e98d35fe686eac)
+#   - SUSFS   : v2.4.0 (7489a211543e2a2b22f95d3c2f971ba642ecbe31)
+# =============================================================================
+
+# --- In-kernel BakaSU v1.0.0 (SUSFS Inline Hook mode) ---
+CONFIG_KSU=y
+CONFIG_KSU_SUSFS=y
+# CONFIG_KSU_TRACEPOINT_HOOK is not set
+# CONFIG_KSU_MANUAL_HOOK is not set
+CONFIG_KSU_MULTI_MANAGER_SUPPORT=y
+# CONFIG_KSU_DEBUG is not set
+# CONFIG_KSU_DISABLE_MANAGER is not set
+# CONFIG_KSU_DISABLE_POLICY is not set
+
+# --- SUSFS v2.4.0 Features (all symbols verified against BakaSU v1.0.0 dispatch.c) ---
+CONFIG_KSU_SUSFS_SUS_PATH=y
+CONFIG_KSU_SUSFS_SUS_MOUNT=y
+CONFIG_KSU_SUSFS_SUS_KSTAT=y
+CONFIG_KSU_SUSFS_SPOOF_UNAME=y
+CONFIG_KSU_SUSFS_ENABLE_LOG=y
+# CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS is not set
+CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y
+CONFIG_KSU_SUSFS_OPEN_REDIRECT=y
+CONFIG_KSU_SUSFS_SUS_MAP=y
+CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER=y

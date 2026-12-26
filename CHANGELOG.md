@@ -7,6 +7,14 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **Dual-flavor matrix (`ack-clean` + opt-in `bakasu-susfs`) for `v2.1.0-rc.1`**:
+  - Preserves `v2.0.0 ack-clean` untouched as baseline/fallback artifact.
+  - Adds pinned **BakaSU `v1.0.0`** (`5a0e8dd6cbfe62690d8060a3c3e98d35fe686eac`) and vendored **SUSFS `v2.4.0`** (`7489a211543e2a2b22f95d3c2f971ba642ecbe31`, SHA-256 verified) in `patches/susfs/` + `configs/flavenz-bakasu-susfs.fragment`.
+  - Audited against BakaSU `v1.0.0` `inline_hook_check.mk`, `susfs_compat.mk`, `dispatch.c` (17 cmds / 18 fns), and `throne_tracker.c` (2 fns); zero `include/linux/sched.h` or `ANDROID_KABI` collisions.
+  - Inverted binary `Image` gate for `bakasu-susfs` (requires `KernelSU` + `susfs` strings present), AutoFDO strictly disabled for `bakasu-susfs`, and `flavor` selector added to `scripts/ci/build-boot-image.sh` and `.github/workflows/build-image.yml`.
+  - Added static contract suite `tests/test_v2_1_static.py`.
+
 ## [2.0.0] - 2026-12-14
 ### Changed
 - **Architecture pivot to `ack-clean` + Droidspaces-only**: removed in-kernel
