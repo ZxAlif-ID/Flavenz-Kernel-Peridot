@@ -145,7 +145,9 @@ class TestFlavenzV21Contracts(unittest.TestCase):
     def test_build_kernel_sets_kmi_localversion_and_prevents_dirty_banner(self) -> None:
         script = (ROOT / "scripts/ci/build-kernel.sh").read_text(encoding="utf-8")
         self.assertIn("CONFIG_LOCALVERSION_AUTO is not set", script)
-        self.assertIn('"LOCALVERSION=${kmi_localversion}"', script)
+        self.assertIn('CONFIG_LOCALVERSION="%s"', script)
+        # Never set both CONFIG_LOCALVERSION and make LOCALVERSION= (doubles KMI suffix)
+        self.assertNotIn('"LOCALVERSION=${kmi_localversion}"', script)
         self.assertIn("kernelrelease", script)
 
     def test_build_boot_image_supports_flavor(self) -> None:

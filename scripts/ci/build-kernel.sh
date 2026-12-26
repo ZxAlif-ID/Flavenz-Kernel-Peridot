@@ -256,7 +256,6 @@ prepare_sources() {
 # ----------------------------------------------------------------------- build
 build_kernel() {
   local clang_bin="${CLANG_DIR}/bin"
-  local kmi_localversion="-${KERNEL_KMI#*-}"
   local -a make_flags=(
     "-j$(nproc)"
     "O=out"
@@ -270,7 +269,6 @@ build_kernel() {
     "OBJCOPY=${clang_bin}/llvm-objcopy"
     "OBJDUMP=${clang_bin}/llvm-objdump"
     "STRIP=${clang_bin}/llvm-strip"
-    "LOCALVERSION=${kmi_localversion}"
     "KCFLAGS=-Wno-default-const-init-var-unsafe -march=armv9.2-a+crypto+dotprod"
   )
 
