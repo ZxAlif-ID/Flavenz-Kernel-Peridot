@@ -8,7 +8,20 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
-- **Dual-flavor matrix (`ack-clean` + opt-in `bakasu-susfs`) for `v2.1.0-rc.1`**:
+- **Boot-verified `v2.1.0-rc.2` milestone & `v2.1.0-rc.3` full Droidspaces v7.5.0 parity:**
+  - Verified `v2.1.0-rc.2 bakasu-susfs` live on `peridot` HyperOS 3 (`sys.boot_completed=1`, `lsmod=491`, `qca_cld3_qca6750` loaded, `/sys/class/sound/card0` + 56 nodes, `0` `cnd` Scudo crashes, `0` AGM wait retries).
+  - Added `configs/flavenz-peridot-abi-parity.fragment` (`CONFIG_MODULE_SIG=n`, `CONFIG_MODULE_SIG_PROTECT` off, `CONFIG_MEMFD_ASHMEM_SHIM=n`, zero tweaks) and matched `KERNEL_KMI="6.1.138-android14-11-ga3b9c44908dd-ab13320413"`.
+  - Re-enabled `CONFIG_MACVLAN=y`, `CONFIG_IP6_NF_NAT=y`, and `CONFIG_IP6_NF_TARGET_MASQUERADE=y` for full Droidspaces v7.5.0 optional parity (only `CFS_BANDWIDTH` and `CGROUP_PIDS` remain excluded for kABI safety).
+  - Added `docs/postmortem-v2.1-bootloop.md` documenting the `rc.1 → rc.2` root cause, binary-split proof, and permanent CI parity gates.
+  - Preserved `logs/` and `.github/workflows/build-autofdo.yml` intentionally as **marked historical lessons**.
+
+### Changed
+- **Cleaner asset naming:** `Flavenz-Peridot-v<VER>-clean-droidspaces.zip` & `Flavenz-Peridot-v<VER>-bakasu-susfs-droidspaces.zip` (plus matching `-Image` binaries and `Flavenz Kernel v<VER> — Peridot` release titles).
+- **Boot-verified-only release policy:** `.github/workflows/build-droidspaces.yml` now defaults to `artifact-only` and requires `boot_verified_device` attestation for `stable` promotions.
+- **GitHub Releases cleanup:** removed broken `v2.1.0-rc.1` and 9 legacy `Flavenz-2026*` releases/tags; kept `v2.1.0-rc.2` as fallback until `v2.1.0` completes on-device verification.
+
+### Added (earlier in `v2.1.0-rc.1`)
+- **Dual-flavor matrix (`ack-clean` + opt-in `bakasu-susfs`):**
   - Preserves `v2.0.0 ack-clean` untouched as baseline/fallback artifact.
   - Adds pinned **BakaSU `v1.0.0`** (`5a0e8dd6cbfe62690d8060a3c3e98d35fe686eac`) and vendored **SUSFS `v2.4.0`** (`7489a211543e2a2b22f95d3c2f971ba642ecbe31`, SHA-256 verified) in `patches/susfs/` + `configs/flavenz-bakasu-susfs.fragment`.
   - Audited against BakaSU `v1.0.0` `inline_hook_check.mk`, `susfs_compat.mk`, `dispatch.c` (17 cmds / 18 fns), and `throne_tracker.c` (2 fns); zero `include/linux/sched.h` or `ANDROID_KABI` collisions.

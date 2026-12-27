@@ -36,9 +36,12 @@ CONFIG_DEVTMPFS_MOUNT=y
 CONFIG_TMPFS_POSIX_ACL=y
 CONFIG_TMPFS_XATTR=y
 
-# --- Droidspaces Networking (kABI-safe, minimal parity with working baseline) ---
+# --- Droidspaces Networking (kABI-safe, full Droidspaces v7.5.0 optional parity) ---
 CONFIG_NETFILTER_XT_MATCH_ADDRTYPE=y
 CONFIG_NETFILTER_XT_MATCH_CONNBYTES=y
+CONFIG_MACVLAN=y
+CONFIG_IP6_NF_NAT=y
+CONFIG_IP6_NF_TARGET_MASQUERADE=y
 
 # --- ThinLTO & Symbol Tables (GKI / LKM / Simpleperf / AutoFDO compatibility) ---
 CONFIG_LTO=y

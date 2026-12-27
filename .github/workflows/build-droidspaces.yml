@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       release_version:
-        description: "SemVer release version (e.g. 2.1.0-rc.1 for prerelease, 2.1.0 for stable)"
+        description: "SemVer release version (e.g. 2.1.0-rc.3 for test build, 2.1.0 for boot-verified stable)"
         required: true
-        default: "2.1.0-rc.2"
+        default: "2.1.0-rc.3"
       flavors:
         description: "Flavor(s) to build (both = ack-clean + bakasu-susfs)"
         required: true
@@ -17,14 +17,18 @@ on:
           - ack-clean
           - bakasu-susfs
       release_channel:
-        description: "Publish channel (prerelease, stable, or artifact-only)"
+        description: "Publish channel (default artifact-only so unverified builds never clutter Releases)"
         required: true
         type: choice
-        default: "prerelease"
+        default: "artifact-only"
         options:
+          - artifact-only
           - prerelease
           - stable
-          - artifact-only
+      boot_verified_device:
+        description: "REQUIRED when release_channel=stable (e.g. 'peridot HyperOS3 OS3.0.310.0 lsmod=491 card0=ok')"
+        required: false
+        default: ""
       rom_build_date:
         description: "Installed ROM ro.build.date (epoch via `adb shell getprop ro.build.date.utc`, YYYY-MM-DD, or full getprop string)"
         required: false
@@ -55,6 +59,7 @@ jobs:
           IN_VERSION: ${{ github.event.inputs.release_version }}
           IN_CHANNEL: ${{ github.event.inputs.release_channel }}
           IN_FLAVORS: ${{ github.event.inputs.flavors }}
+          IN_BOOT_VERIFIED: ${{ github.event.inputs.boot_verified_device }}
         run: |
           set -euo pipefail
           VER=$(printf '%s' "${IN_VERSION}" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
@@ -64,6 +69,10 @@ jobs:
           fi
           if [ "${IN_CHANNEL}" = "stable" ] && printf '%s' "${VER}" | grep -q '-'; then
             echo "::error::release_channel='stable' cannot use a prerelease SemVer tag ('${VER}' contains '-')."
+            exit 1
+          fi
+          if [ "${IN_CHANNEL}" = "stable" ] && [ -z "$(printf '%s' "${IN_BOOT_VERIFIED}" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')" ]; then
+            echo "::error::release_channel='stable' requires non-empty boot_verified_device attestation."
             exit 1
           fi
           case "${IN_FLAVORS}" in
@@ -132,8 +141,10 @@ jobs:
           chmod +x scripts/ci/build-kernel.sh
           bash -n scripts/ci/build-kernel.sh
           scripts/ci/build-kernel.sh
-          ls -la dist/Flavenz-Peridot-*-"${FLAVENZ_FLAVOR}"-*.zip
-          ls -la dist/Flavenz-Peridot-*-"${FLAVENZ_FLAVOR}"-*-Image
+          SLUG="${FLAVENZ_FLAVOR}"
+          [ "${FLAVENZ_FLAVOR}" = "ack-clean" ] && SLUG="clean"
+          ls -la dist/Flavenz-Peridot-*-"${SLUG}"-droidspaces.zip
+          ls -la dist/Flavenz-Peridot-*-"${SLUG}"-droidspaces-Image
 
       - name: Upload deliverable artifact
         uses: actions/upload-artifact@v4
@@ -254,7 +265,7 @@ jobs:
           gh release create "${REL_TAG}" \
             -R "${GITHUB_REPOSITORY}" \
             --target "${GITHUB_SHA}" \
-            --title "Flavenz Kernel Peridot ${REL_TAG}" \
+            --title "Flavenz Kernel ${REL_TAG} — Peridot" \
             --notes-file "${GITHUB_WORKSPACE}/release-notes.md" \
             "${EXTRA_FLAGS[@]}" \
             Flavenz-Peridot-*.zip Flavenz-Peridot-*-Image SHA256SUMS.txt

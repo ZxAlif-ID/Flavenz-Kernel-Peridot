@@ -97,11 +97,12 @@ Mulai **v2.0.0**, seluruh tag dan aset rilis mengikuti **SemVer 2.0.0**:
 | **AutoFDO** | `vMAJOR.MINOR.PATCH-afdo.N` (mis. `v2.0.0-afdo.1`) | `Pre-release` (`--prerelease`) | Build plumbing/profil AutoFDO; **BELUM boot-tested** |
 
 ### Aset Rilis Standar v2
-- `Flavenz-Peridot-v<VER>-ack-clean-gki6.1.138-droidspaces-<DATE>.zip` — Zip flashable AnyKernel3 (`boot` saja, tanpa zip bersarang; build AutoFDO memakai `Flavenz-Peridot-v<VER>-ack-clean-autofdo-gki6.1.138-droidspaces-<DATE>.zip`)
-- `Flavenz-Peridot-v<VER>-ack-clean-gki6.1.138-Image` — File `Image` mentah untuk uji `fastboot boot` atau repack manual
+- `Flavenz-Peridot-v<VER>-clean-droidspaces.zip` — Zip flashable AnyKernel3 (`boot` saja, tanpa root bawaan)
+- `Flavenz-Peridot-v<VER>-bakasu-susfs-droidspaces.zip` — Zip flashable AnyKernel3 (`boot` saja, BakaSU `v1.0.0` + SUSFS `v2.4.0`)
+- `Flavenz-Peridot-v<VER>-<clean|bakasu-susfs>-droidspaces-Image` — File `Image` mentah untuk uji `fastboot boot` atau repack manual
 - `SHA256SUMS.txt` — Checksum SHA-256 untuk seluruh aset rilis
 
-> **Arsip Legacy `v1` (`Flavenz-2026*`):** Rilis `v1 ack-full` terdahulu (mis. `Flavenz-20260910`, `Flavenz-20261016`, `Flavenz-20261017-afdo`) memakai tag tanggal dan penamaan `Peridot-Kernel-ACK-*.zip` dengan `KSU-Next` + `SUSFS` di dalam kernel. Semuanya tetap diarsipkan di [Releases](https://github.com/ZxAlif-ID/Flavenz-Kernel-Peridot/releases) sebagai referensi sejarah.
+> **Catatan Pelajaran & Kebersihan Rilis:** Rilis lama `Flavenz-2026*` dan `v2.1.0-rc.1` telah dibersihkan dari halaman Releases agar hanya build terverifikasi yang tampil. Analisis insiden dan pencegahan permanen ada di [`docs/postmortem-v2.1-bootloop.md`](docs/postmortem-v2.1-bootloop.md) (`logs/` dan `.github/workflows/build-autofdo.yml` dipertahankan sebagai catatan pelajaran).
 
 ---
 

@@ -96,8 +96,12 @@ Starting with **v2.0.0**, all tags and release assets follow **SemVer 2.0.0**:
 | **Release Candidate** | `vMAJOR.MINOR.PATCH-rc.N` (e.g. `v2.0.0-rc.1`) | `Pre-release` (`--prerelease`) | Compile-verified CI build; **NOT boot-tested** |
 | **AutoFDO** | `vMAJOR.MINOR.PATCH-afdo.N` (e.g. `v2.0.0-afdo.1`) | `Pre-release` (`--prerelease`) | AutoFDO plumbing/profiled build; **NOT boot-tested** |
 
+| **Asset Name** | `Flavenz-Peridot-v<VER>-clean-droidspaces.zip` · `Flavenz-Peridot-v<VER>-bakasu-susfs-droidspaces.zip` |
+| **Postmortem** | [`docs/postmortem-v2.1-bootloop.md`](docs/postmortem-v2.1-bootloop.md) (`logs/` & `build-autofdo.yml` kept as marked historical lessons) |
+
 ### Standard v2 Release Assets
-- `Flavenz-Peridot-v<VER>-ack-clean-gki6.1.138-droidspaces-<DATE>.zip` — AnyKernel3 flashable zip (`boot` only, no nested zip; AutoFDO builds use `Flavenz-Peridot-v<VER>-ack-clean-autofdo-gki6.1.138-droidspaces-<DATE>.zip`)
+- `Flavenz-Peridot-v<VER>-clean-droidspaces.zip` — AnyKernel3 flashable zip (`boot` only, zero built-in root)
+- `Flavenz-Peridot-v<VER>-bakasu-susfs-droidspaces.zip` — AnyKernel3 flashable zip (`boot` only, BakaSU `v1.0.0` + SUSFS `v2.4.0`)
 - `Flavenz-Peridot-v<VER>-ack-clean-gki6.1.138-Image` — Raw kernel `Image` for `fastboot boot` testing or custom repacking
 - `SHA256SUMS.txt` — SHA-256 checksums for all release assets
 

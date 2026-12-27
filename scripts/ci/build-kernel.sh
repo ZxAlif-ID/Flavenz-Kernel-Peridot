@@ -298,7 +298,7 @@ build_kernel() {
     fail "kernelrelease mismatch before compile: '${actual_krel}' != '${KERNEL_KMI}'"
   fi
   local p_sym
-  for p_sym in CONFIG_MODULE_SIG CONFIG_MODULE_SIG_PROTECT CONFIG_MEMFD_ASHMEM_SHIM CONFIG_MACVLAN CONFIG_IP6_NF_NAT CONFIG_IP6_NF_TARGET_MASQUERADE; do
+  for p_sym in CONFIG_MODULE_SIG CONFIG_MODULE_SIG_PROTECT CONFIG_MEMFD_ASHMEM_SHIM; do
     if grep -qE "^${p_sym}=[ym]" "out/.config"; then
       fail "Pre-build ABI parity check failed: ${p_sym} must NOT be enabled in out/.config"
     fi
@@ -341,6 +341,9 @@ verify_gates() {
     CONFIG_TMPFS_POSIX_ACL
     CONFIG_TMPFS_XATTR
     CONFIG_NETFILTER_XT_MATCH_ADDRTYPE
+    CONFIG_MACVLAN
+    CONFIG_IP6_NF_NAT
+    CONFIG_IP6_NF_TARGET_MASQUERADE
     CONFIG_MEMCG
     CONFIG_CGROUP_FREEZER
     CONFIG_CGROUP_NET_PRIO
@@ -396,9 +399,6 @@ verify_gates() {
     CONFIG_MODULE_SIG
     CONFIG_MODULE_SIG_PROTECT
     CONFIG_MEMFD_ASHMEM_SHIM
-    CONFIG_MACVLAN
-    CONFIG_IP6_NF_NAT
-    CONFIG_IP6_NF_TARGET_MASQUERADE
   )
   if [ "${FLAVENZ_FLAVOR}" = "ack-clean" ]; then
     req_neg+=(CONFIG_KSU CONFIG_KSU_SUSFS)
@@ -473,8 +473,12 @@ package_deliverables() {
   local date_str
   date_str=$(date -u +%Y%m%d)
 
-  local zip_name="Flavenz-Peridot-v${RELEASE_VERSION}-${FLAVENZ_FLAVOR}${ZIP_VARIANT}-gki6.1.138-droidspaces-${date_str}.zip"
-  local raw_img_name="Flavenz-Peridot-v${RELEASE_VERSION}-${FLAVENZ_FLAVOR}${ZIP_VARIANT}-gki6.1.138-Image"
+  local flavor_slug="clean"
+  if [ "${FLAVENZ_FLAVOR}" = "bakasu-susfs" ]; then
+    flavor_slug="bakasu-susfs"
+  fi
+  local zip_name="Flavenz-Peridot-v${RELEASE_VERSION}-${flavor_slug}${ZIP_VARIANT}-droidspaces.zip"
+  local raw_img_name="Flavenz-Peridot-v${RELEASE_VERSION}-${flavor_slug}${ZIP_VARIANT}-droidspaces-Image"
   local zip_path="${OUT_DIST}/${zip_name}"
   local raw_img_path="${OUT_DIST}/${raw_img_name}"
 

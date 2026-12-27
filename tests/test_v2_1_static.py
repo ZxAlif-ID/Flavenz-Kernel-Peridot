@@ -170,7 +170,7 @@ class TestFlavenzV21Contracts(unittest.TestCase):
         self.assertIn("flavor", bi)
         self.assertIn("bakasu-susfs", bi)
 
-    def test_v2_1_rc2_abi_parity_fragment_contract(self) -> None:
+    def test_v2_1_abi_parity_fragment_contract(self) -> None:
         frag_path = ROOT / "configs/flavenz-peridot-abi-parity.fragment"
         self.assertTrue(frag_path.is_file(), "Missing configs/flavenz-peridot-abi-parity.fragment")
         text = frag_path.read_text(encoding="utf-8")
@@ -180,6 +180,12 @@ class TestFlavenzV21Contracts(unittest.TestCase):
             "# CONFIG_MEMFD_ASHMEM_SHIM is not set",
         ]:
             self.assertIn(line, text)
+        for must_not_block in [
+            "# CONFIG_MACVLAN is not set",
+            "# CONFIG_IP6_NF_NAT is not set",
+            "# CONFIG_IP6_NF_TARGET_MASQUERADE is not set",
+        ]:
+            self.assertNotIn(must_not_block, text)
         for forbidden_tweak in [
             "CONFIG_AUTOFDO_CLANG=y",
             "CONFIG_HZ_300=y",
@@ -190,23 +196,20 @@ class TestFlavenzV21Contracts(unittest.TestCase):
         ]:
             self.assertNotIn(forbidden_tweak, text)
 
-    def test_droidspaces_fragment_excludes_unused_net_flags(self) -> None:
+    def test_droidspaces_fragment_has_full_v7_5_parity(self) -> None:
         clean = (ROOT / "configs/flavenz-droidspaces.fragment").read_text(encoding="utf-8")
-        for disabled in [
-            "CONFIG_MACVLAN=y",
-            "CONFIG_IP6_NF_NAT=y",
-            "CONFIG_IP6_NF_TARGET_MASQUERADE=y",
-        ]:
-            self.assertNotIn(disabled, clean)
         for required in [
             "CONFIG_SYSVIPC=y",
             "CONFIG_PID_NS=y",
             "CONFIG_DEVTMPFS_MOUNT=y",
             "CONFIG_NETFILTER_XT_MATCH_ADDRTYPE=y",
+            "CONFIG_MACVLAN=y",
+            "CONFIG_IP6_NF_NAT=y",
+            "CONFIG_IP6_NF_TARGET_MASQUERADE=y",
         ]:
             self.assertIn(required, clean)
 
-    def test_build_kernel_applies_abi_parity_and_gates(self) -> None:
+    def test_build_kernel_applies_abi_parity_gates_and_clean_naming(self) -> None:
         script = (ROOT / "scripts/ci/build-kernel.sh").read_text(encoding="utf-8")
         self.assertIn("flavenz-peridot-abi-parity.fragment", script)
         pos_match = re.search(r"req_pos=\((.*?)\)", script, re.S)
@@ -216,20 +219,38 @@ class TestFlavenzV21Contracts(unittest.TestCase):
         pos_block = pos_match.group(1)
         neg_block = neg_match.group(1)
         for sym in [
-            "CONFIG_MODULE_SIG",
-            "CONFIG_MODULE_SIG_PROTECT",
-            "CONFIG_MEMFD_ASHMEM_SHIM",
             "CONFIG_MACVLAN",
             "CONFIG_IP6_NF_NAT",
             "CONFIG_IP6_NF_TARGET_MASQUERADE",
         ]:
+            self.assertIn(sym, pos_block, f"{sym} must be in req_pos")
+            self.assertNotIn(sym, neg_block, f"{sym} must not be in req_neg")
+        for sym in [
+            "CONFIG_MODULE_SIG",
+            "CONFIG_MODULE_SIG_PROTECT",
+            "CONFIG_MEMFD_ASHMEM_SHIM",
+        ]:
             self.assertNotIn(sym, pos_block, f"{sym} must not be in req_pos")
             self.assertIn(sym, neg_block, f"{sym} must be in req_neg")
         self.assertIn("Pre-build ABI parity check failed", script)
+        self.assertIn(
+            'Flavenz-Peridot-v${RELEASE_VERSION}-${flavor_slug}${ZIP_VARIANT}-droidspaces.zip',
+            script,
+        )
+        self.assertIn(
+            'Flavenz-Peridot-v${RELEASE_VERSION}-${flavor_slug}${ZIP_VARIANT}-droidspaces-Image',
+            script,
+        )
 
-    def test_pins_env_v2_1_rc2_version_and_kmi(self) -> None:
+    def test_workflow_defaults_to_artifact_only_and_guards_stable(self) -> None:
+        ds = (ROOT / ".github/workflows/build-droidspaces.yml").read_text(encoding="utf-8")
+        self.assertIn('default: "artifact-only"', ds)
+        self.assertIn("boot_verified_device", ds)
+        self.assertIn("Flavenz Kernel ${REL_TAG} — Peridot", ds)
+
+    def test_pins_env_v2_1_rc3_version_and_kmi(self) -> None:
         pins = parse_pins(ROOT / "scripts/ci/pins.env")
-        self.assertEqual(pins.get("FLAVENZ_VERSION_DEFAULT"), "2.1.0-rc.2")
+        self.assertEqual(pins.get("FLAVENZ_VERSION_DEFAULT"), "2.1.0-rc.3")
         self.assertEqual(
             pins.get("KERNEL_KMI"),
             "6.1.138-android14-11-ga3b9c44908dd-ab13320413",

@@ -1,5 +1,5 @@
 # =============================================================================
-# Flavenz Kernel Peridot (v2.1.0-rc.2) — Minimal Module & ABI Parity Fragment
+# Flavenz Kernel Peridot (v2.1.0) — Minimal Module & ABI Parity Fragment
 # Layered strictly AFTER configs/flavenz-droidspaces.fragment for BOTH flavors
 # (ack-clean and bakasu-susfs).
 #
@@ -7,6 +7,11 @@
 # settings so system_dlkm / vendor_dlkm modules (cfg80211, qca_cld3_qca6750,
 # bluetooth, usbnet, etc.) load cleanly without ephemeral signing-key rejection.
 #
+# Verified on-device in v2.1.0-rc.2: sys.boot_completed=1, 491/491 modules,
+# /sys/class/sound/card0 + 56 nodes, 0 Scudo/cnd crashes, 0 AGM wait retries.
+#
+# Droidspaces v7.5.0 optional networking (MACVLAN, IP6_NF_NAT,
+# IP6_NF_TARGET_MASQUERADE) is managed in flavenz-droidspaces.fragment.
 # Zero tweaks: AutoFDO, HZ=300, BBR, CAKE, and Boeffla WL Blocker stay off.
 # =============================================================================
 
@@ -16,8 +21,3 @@
 
 # --- Ashmem shim parity (working baseline: disabled) ---
 # CONFIG_MEMFD_ASHMEM_SHIM is not set
-
-# --- Unused extra networking options (working baseline: disabled) ---
-# CONFIG_MACVLAN is not set
-# CONFIG_IP6_NF_NAT is not set
-# CONFIG_IP6_NF_TARGET_MASQUERADE is not set
