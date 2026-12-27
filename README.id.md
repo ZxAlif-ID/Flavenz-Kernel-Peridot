@@ -30,16 +30,15 @@
 
 **Flavenz Kernel** adalah kernel GKI 6.1 kustom yang bersih untuk **Xiaomi POCO F6 / Redmi Turbo 3** (`peridot`) berbasis chipset Qualcomm Snapdragon 8s Gen 3 (`SM8635`).
 
-Mulai **v2.0.0**, Flavenz Kernel berpusat pada core **`clean` yang netral (manager-agnostic)** dengan flavor opsional berbasis kebutuhan pribadi atau permintaan komunitas:
+Mulai **v2.0.0**, Flavenz Kernel berpusat pada core **`clean` yang netral (manager-agnostic)** bersama flavor in-kernel yang dibuat sesuai pemakaian pribadi:
 
 | Flavor | Base | Filosofi |
 |---|---|---|
 | **`clean`** (Core) | ACK murni `android14-6.1-lts` @ `0c3d559bcd85` (`6.1.138-android14-11`) + fragmen Droidspaces v7.5.0 | `schedutil` + `sugov` selaras stock, Droidspaces (`kABI-safe`) saja, **nol** root/hiding bawaan, **nol** tweak — bebas dipasangkan dengan manager root apa pun atau non-root |
-| **Flavor opsional in-kernel** (mis. `bakasu-susfs` di `v2.1.0`) | Base `clean` yang sama + patchset opt-in yang di-pin | Ditambahkan secara dinamis sesuai pemakaian pribadi atau permintaan jika ada relawan beta tester |
+| **Flavor opsional in-kernel** (mis. `bakasu-susfs` di `v2.1.0`) | Base `clean` yang sama + patchset opt-in yang di-pin | Disertakan sesuai kebutuhan pemakaian pribadi |
 
 - **Kebijakan Zero Bloat:** Bebas dari scheduler eksperimental (`BORE`, `ADIOS`), tanpa patch `BBRv3`/`CAKE`/`MGLRU`/`TEO`, dan tanpa wakelock blocker pihak ketiga (`BOEFFLA_WL_BLOCKER`).
-- **Bebas Kunci Manager:** Ini proyek hobi pribadi — core kernel tetap netral dan tidak mewajibkan satu manager root tertentu.
-- **Request Flavor Baru / Beta Testing:** Kalau butuh manager root atau patchset lain, silakan buka **Feature Request** di Issues lengkap dengan repo upstream, tag/commit yang di-pin, dan info perangkat/ROM. Penambahan flavor bersifat *best-effort* jika ada relawan yang memang mau membantu uji boot — **sukarela & tidak dibayar**, karena ini proyek hobi solo. Wajib backup `boot` dan `init_boot` sebelum menguji.
+- **Bebas Kunci Manager:** Ini proyek hobi pribadi — silakan pakai versi `clean` jika ingin memasangkan manager root lain atau tanpa root.
 - **Arsip Historis:** Flavor lama `guidix-full` (dihapus `2026-09-13` setelah bootloop, `logs/recovery_20260913.log`) dan rilis lama berbasis tanggal telah dibersihkan dari halaman Releases; lihat [`docs/postmortem-v2.1-bootloop.md`](docs/postmortem-v2.1-bootloop.md) sebagai catatan pelajaran.
 
 ---

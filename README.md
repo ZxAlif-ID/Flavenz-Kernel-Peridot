@@ -30,16 +30,15 @@
 
 **Flavenz Kernel** is a clean GKI 6.1 custom kernel for the **Xiaomi POCO F6 / Redmi Turbo 3** (`peridot`), powered by the Qualcomm Snapdragon 8s Gen 3 (`SM8635`) chipset.
 
-Starting with **v2.0.0**, Flavenz Kernel centers on a **manager-agnostic `clean` core** with optional in-kernel flavors built around personal use or community requests:
+Starting with **v2.0.0**, Flavenz Kernel centers on a **manager-agnostic `clean` core** alongside any in-kernel flavor built for personal daily use:
 
 | Flavor | Base | Philosophy |
 |---|---|---|
 | **`clean`** (Core) | Pure ACK `android14-6.1-lts` @ `0c3d559bcd85` (`6.1.138-android14-11`) + Droidspaces v7.5.0 parity fragment | Stock-aligned `schedutil` + `sugov`, Droidspaces (`kABI-safe`) only, **zero** built-in root/hiding patches, **zero** tweaks — free to pair with any root manager or non-root |
-| **Optional in-kernel flavors** (e.g. `bakasu-susfs` in `v2.1.0`) | Same `clean` base + pinned opt-in patchset | Added dynamically based on personal daily use or community request when volunteer beta testers are available |
+| **Optional in-kernel flavors** (e.g. `bakasu-susfs` in `v2.1.0`) | Same `clean` base + pinned opt-in patchset | Included based on personal daily use |
 
 - **Zero Bloat Policy:** No experimental schedulers (`BORE`, `ADIOS`), no `BBRv3`/`CAKE`/`MGLRU`/`TEO` patches, and no third-party wake-lock blockers (`BOEFFLA_WL_BLOCKER`).
-- **No Single Manager Lock-In:** This is a personal hobby project — the core stays neutral and does not require any specific root manager.
-- **Requesting a New Flavor / Beta Testing:** If you want an additional root manager or patchset flavor, open a **Feature Request** in Issues with the upstream repo, pinned tag/commit, and your device/ROM details. New flavors are added best-effort if you (or other volunteers) are genuinely willing to help beta-test boot safety — **voluntary & unpaid**, as this is a solo hobby project. Always back up `boot` and `init_boot` before testing.
+- **No Single Manager Lock-In:** This is a personal hobby project — use the `clean` flavor if you prefer any other root manager or non-root setup.
 - **Historical Archive:** Legacy `guidix-full` (removed `2026-09-13` after bootloop, `logs/recovery_20260913.log`) and `v1` date-tagged builds have been retired from GitHub Releases; see [`docs/postmortem-v2.1-bootloop.md`](docs/postmortem-v2.1-bootloop.md) for lessons learned.
 
 ---
