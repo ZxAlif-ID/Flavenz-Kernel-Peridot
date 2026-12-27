@@ -6,7 +6,7 @@ on:
       release_version:
         description: "SemVer release version (e.g. 2.1.0-rc.1 for prerelease, 2.1.0 for stable)"
         required: true
-        default: "2.1.0-rc.1"
+        default: "2.1.0-rc.2"
       flavors:
         description: "Flavor(s) to build (both = ack-clean + bakasu-susfs)"
         required: true

@@ -1,0 +1,23 @@
+# =============================================================================
+# Flavenz Kernel Peridot (v2.1.0-rc.2) — Minimal Module & ABI Parity Fragment
+# Layered strictly AFTER configs/flavenz-droidspaces.fragment for BOTH flavors
+# (ack-clean and bakasu-susfs).
+#
+# Matches the working HyperOS 3 peridot baseline's non-tweak module loading
+# settings so system_dlkm / vendor_dlkm modules (cfg80211, qca_cld3_qca6750,
+# bluetooth, usbnet, etc.) load cleanly without ephemeral signing-key rejection.
+#
+# Zero tweaks: AutoFDO, HZ=300, BBR, CAKE, and Boeffla WL Blocker stay off.
+# =============================================================================
+
+# --- Module signature & GKI protection parity (working baseline: disabled) ---
+# CONFIG_MODULE_SIG is not set
+# CONFIG_MODULE_SIG_PROTECT is not set
+
+# --- Ashmem shim parity (working baseline: disabled) ---
+# CONFIG_MEMFD_ASHMEM_SHIM is not set
+
+# --- Unused extra networking options (working baseline: disabled) ---
+# CONFIG_MACVLAN is not set
+# CONFIG_IP6_NF_NAT is not set
+# CONFIG_IP6_NF_TARGET_MASQUERADE is not set

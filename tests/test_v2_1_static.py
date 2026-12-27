@@ -170,6 +170,71 @@ class TestFlavenzV21Contracts(unittest.TestCase):
         self.assertIn("flavor", bi)
         self.assertIn("bakasu-susfs", bi)
 
+    def test_v2_1_rc2_abi_parity_fragment_contract(self) -> None:
+        frag_path = ROOT / "configs/flavenz-peridot-abi-parity.fragment"
+        self.assertTrue(frag_path.is_file(), "Missing configs/flavenz-peridot-abi-parity.fragment")
+        text = frag_path.read_text(encoding="utf-8")
+        for line in [
+            "# CONFIG_MODULE_SIG is not set",
+            "# CONFIG_MODULE_SIG_PROTECT is not set",
+            "# CONFIG_MEMFD_ASHMEM_SHIM is not set",
+        ]:
+            self.assertIn(line, text)
+        for forbidden_tweak in [
+            "CONFIG_AUTOFDO_CLANG=y",
+            "CONFIG_HZ_300=y",
+            "CONFIG_TCP_CONG_BBR=y",
+            "CONFIG_DEFAULT_BBR=y",
+            "CONFIG_BOEFFLA_WL_BLOCKER=y",
+            "CONFIG_NET_SCH_CAKE=y",
+        ]:
+            self.assertNotIn(forbidden_tweak, text)
+
+    def test_droidspaces_fragment_excludes_unused_net_flags(self) -> None:
+        clean = (ROOT / "configs/flavenz-droidspaces.fragment").read_text(encoding="utf-8")
+        for disabled in [
+            "CONFIG_MACVLAN=y",
+            "CONFIG_IP6_NF_NAT=y",
+            "CONFIG_IP6_NF_TARGET_MASQUERADE=y",
+        ]:
+            self.assertNotIn(disabled, clean)
+        for required in [
+            "CONFIG_SYSVIPC=y",
+            "CONFIG_PID_NS=y",
+            "CONFIG_DEVTMPFS_MOUNT=y",
+            "CONFIG_NETFILTER_XT_MATCH_ADDRTYPE=y",
+        ]:
+            self.assertIn(required, clean)
+
+    def test_build_kernel_applies_abi_parity_and_gates(self) -> None:
+        script = (ROOT / "scripts/ci/build-kernel.sh").read_text(encoding="utf-8")
+        self.assertIn("flavenz-peridot-abi-parity.fragment", script)
+        pos_match = re.search(r"req_pos=\((.*?)\)", script, re.S)
+        neg_match = re.search(r"req_neg=\((.*?)\)", script, re.S)
+        self.assertIsNotNone(pos_match)
+        self.assertIsNotNone(neg_match)
+        pos_block = pos_match.group(1)
+        neg_block = neg_match.group(1)
+        for sym in [
+            "CONFIG_MODULE_SIG",
+            "CONFIG_MODULE_SIG_PROTECT",
+            "CONFIG_MEMFD_ASHMEM_SHIM",
+            "CONFIG_MACVLAN",
+            "CONFIG_IP6_NF_NAT",
+            "CONFIG_IP6_NF_TARGET_MASQUERADE",
+        ]:
+            self.assertNotIn(sym, pos_block, f"{sym} must not be in req_pos")
+            self.assertIn(sym, neg_block, f"{sym} must be in req_neg")
+        self.assertIn("Pre-build ABI parity check failed", script)
+
+    def test_pins_env_v2_1_rc2_version_and_kmi(self) -> None:
+        pins = parse_pins(ROOT / "scripts/ci/pins.env")
+        self.assertEqual(pins.get("FLAVENZ_VERSION_DEFAULT"), "2.1.0-rc.2")
+        self.assertEqual(
+            pins.get("KERNEL_KMI"),
+            "6.1.138-android14-11-ga3b9c44908dd-ab13320413",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

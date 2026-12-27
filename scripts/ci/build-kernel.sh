@@ -153,12 +153,14 @@ setup_ack_source() {
 # -------------------------------------------------------- config & kernel patch
 prepare_sources() {
   local fragment="${ROOT}/configs/flavenz-droidspaces.fragment"
+  local parity_fragment="${ROOT}/configs/flavenz-peridot-abi-parity.fragment"
   local sysvipc_patch="${ROOT}/patches/001.GKI-below-6.12-fix_sysvipc_kabi_6_7_8.patch"
   local autofdo_patch="${ROOT}/patches/0001-kbuild-Add-AutoFDO-support-for-Clang-build-ACK-6.1.patch"
   local defconfig="${KERNEL_DIR}/arch/arm64/configs/gki_defconfig"
   local extrawarn="${KERNEL_DIR}/scripts/Makefile.extrawarn"
 
   [ -f "${fragment}" ] || fail "Missing config fragment: ${fragment}"
+  [ -f "${parity_fragment}" ] || fail "Missing ABI parity fragment: ${parity_fragment}"
   [ -f "${sysvipc_patch}" ] || fail "Missing SYSVIPC patch: ${sysvipc_patch}"
   [ -f "${defconfig}" ] || fail "Missing ACK gki_defconfig: ${defconfig}"
   [ -f "${extrawarn}" ] || fail "Missing ACK Makefile.extrawarn: ${extrawarn}"
@@ -170,6 +172,11 @@ prepare_sources() {
   log "Appending configs/flavenz-droidspaces.fragment to ACK gki_defconfig..."
   printf '\n' >> "${defconfig}"
   cat "${fragment}" >> "${defconfig}"
+
+  # 1a) Append minimal module/ABI parity fragment (zero tweaks)
+  log "Appending configs/flavenz-peridot-abi-parity.fragment to ACK gki_defconfig..."
+  printf '\n' >> "${defconfig}"
+  cat "${parity_fragment}" >> "${defconfig}"
 
   # 1b) Enforce exact GKI KMI localversion (prevents '6.1.138-dirty' banner failure)
   local kmi_localversion="-${KERNEL_KMI#*-}"
@@ -290,6 +297,12 @@ build_kernel() {
   if [ "${actual_krel}" != "${KERNEL_KMI}" ]; then
     fail "kernelrelease mismatch before compile: '${actual_krel}' != '${KERNEL_KMI}'"
   fi
+  local p_sym
+  for p_sym in CONFIG_MODULE_SIG CONFIG_MODULE_SIG_PROTECT CONFIG_MEMFD_ASHMEM_SHIM CONFIG_MACVLAN CONFIG_IP6_NF_NAT CONFIG_IP6_NF_TARGET_MASQUERADE; do
+    if grep -qE "^${p_sym}=[ym]" "out/.config"; then
+      fail "Pre-build ABI parity check failed: ${p_sym} must NOT be enabled in out/.config"
+    fi
+  done
   log "Running make Image Image.gz dtbs..."
   make "${make_flags[@]}" Image Image.gz dtbs 2>&1 | tee -a "${OUT_DIST}/build.log"
   popd >/dev/null
@@ -328,9 +341,6 @@ verify_gates() {
     CONFIG_TMPFS_POSIX_ACL
     CONFIG_TMPFS_XATTR
     CONFIG_NETFILTER_XT_MATCH_ADDRTYPE
-    CONFIG_MACVLAN
-    CONFIG_IP6_NF_NAT
-    CONFIG_IP6_NF_TARGET_MASQUERADE
     CONFIG_MEMCG
     CONFIG_CGROUP_FREEZER
     CONFIG_CGROUP_NET_PRIO
@@ -383,6 +393,12 @@ verify_gates() {
     CONFIG_BRIDGE_NETFILTER
     CONFIG_NF_TABLES
     CONFIG_BOEFFLA_WL_BLOCKER
+    CONFIG_MODULE_SIG
+    CONFIG_MODULE_SIG_PROTECT
+    CONFIG_MEMFD_ASHMEM_SHIM
+    CONFIG_MACVLAN
+    CONFIG_IP6_NF_NAT
+    CONFIG_IP6_NF_TARGET_MASQUERADE
   )
   if [ "${FLAVENZ_FLAVOR}" = "ack-clean" ]; then
     req_neg+=(CONFIG_KSU CONFIG_KSU_SUSFS)
