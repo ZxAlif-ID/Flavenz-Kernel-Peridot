@@ -10,7 +10,7 @@ type: software
 authors:
   - alias: ZxAlif-ID
     website: "https://github.com/ZxAlif-ID"
-version: 2.1.0-rc.3
+version: 2.1.0
 date-released: "2026-12-27"
 license: GPL-2.0
 repository-code: "https://github.com/ZxAlif-ID/Flavenz-Kernel-Peridot"

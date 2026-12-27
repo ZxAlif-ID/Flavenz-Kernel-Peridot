@@ -237,7 +237,7 @@ class TestFlavenzV21Contracts(unittest.TestCase):
             'Flavenz-Peridot-v${RELEASE_VERSION}-${flavor_slug}${ZIP_VARIANT}-droidspaces.zip',
             script,
         )
-        self.assertIn(
+        self.assertNotIn(
             'Flavenz-Peridot-v${RELEASE_VERSION}-${flavor_slug}${ZIP_VARIANT}-droidspaces-Image',
             script,
         )
@@ -248,13 +248,39 @@ class TestFlavenzV21Contracts(unittest.TestCase):
         self.assertIn("boot_verified_device", ds)
         self.assertIn("Flavenz Kernel ${REL_TAG} — Peridot", ds)
 
-    def test_pins_env_v2_1_rc3_version_and_kmi(self) -> None:
+    def test_pins_env_v2_1_stable_version_and_kmi(self) -> None:
         pins = parse_pins(ROOT / "scripts/ci/pins.env")
-        self.assertEqual(pins.get("FLAVENZ_VERSION_DEFAULT"), "2.1.0-rc.3")
+        self.assertEqual(pins.get("FLAVENZ_VERSION_DEFAULT"), "2.1.0")
         self.assertEqual(
             pins.get("KERNEL_KMI"),
             "6.1.138-android14-11-ga3b9c44908dd-ab13320413",
         )
+
+    def test_build_kernel_zip_only_skips_unused_targets_and_checks_cached_clang(self) -> None:
+        script = (ROOT / "scripts/ci/build-kernel.sh").read_text(encoding="utf-8")
+        # Skip Image.gz and 211 unused dtbs
+        self.assertIn('make "${make_flags[@]}" Image 2>&1', script)
+        self.assertNotIn("Image Image.gz dtbs", script)
+        # ZIP-only deliverable & SHA256SUMS
+        self.assertIn('sha256sum "${zip_name}" > SHA256SUMS.txt', script)
+        self.assertNotIn('sha256sum "${zip_name}" "${raw_img_name}"', script)
+        self.assertNotIn('cp "${img}" "${raw_img_path}"', script)
+        # Defensive cached Clang health check with fallback download
+        self.assertIn('"${CLANG_DIR}/bin/clang" --version >/dev/null 2>&1', script)
+        # Phase timing telemetry helper
+        self.assertIn("run_phase()", script)
+
+    def test_workflow_zip_only_and_strict_clang_cache(self) -> None:
+        ds = (ROOT / ".github/workflows/build-droidspaces.yml").read_text(encoding="utf-8")
+        self.assertIn('default: "artifact-only"', ds)
+        self.assertIn("boot_verified_device", ds)
+        self.assertIn("actions/cache@v4", ds)
+        self.assertIn("neutron-clang-30062026-b473a420d693-antman-0b32c45e3ad8", ds)
+        self.assertIn("SKIP_TOOLCHAIN_SETUP:", ds)
+        # No raw -Image upload in build or release jobs
+        self.assertNotIn("dist/Flavenz-Peridot-*-Image", ds)
+        self.assertNotIn('cp "${dir}"/Flavenz-Peridot-*-Image', ds)
+        self.assertNotIn("Flavenz-Peridot-*.zip Flavenz-Peridot-*-Image SHA256SUMS.txt", ds)
 
 
 if __name__ == "__main__":

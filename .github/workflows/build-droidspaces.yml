@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       release_version:
-        description: "SemVer release version (e.g. 2.1.0-rc.3 for test build, 2.1.0 for boot-verified stable)"
+        description: "SemVer release version (e.g. 2.1.0 for boot-verified stable, 2.2.0-rc.1 for test build)"
         required: true
-        default: "2.1.0-rc.3"
+        default: "2.1.0"
       flavors:
         description: "Flavor(s) to build (both = ack-clean + bakasu-susfs)"
         required: true
@@ -118,6 +118,13 @@ jobs:
             gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi \
             binutils-aarch64-linux-gnu
 
+      - name: Restore Neutron Clang toolchain cache
+        id: clang_cache
+        uses: actions/cache@v4
+        with:
+          path: ~/clang
+          key: neutron-clang-30062026-b473a420d693-antman-0b32c45e3ad8
+
       - name: Download AutoFDO profile (ack-clean only)
         if: ${{ matrix.flavor == 'ack-clean' && github.event.inputs.autofdo_profile_url != '' }}
         env:
@@ -133,6 +140,7 @@ jobs:
           FLAVENZ_FLAVOR: ${{ matrix.flavor }}
           RELEASE_VERSION: ${{ needs.prepare.outputs.release_version }}
           ROM_BUILD_DATE: ${{ github.event.inputs.rom_build_date }}
+          SKIP_TOOLCHAIN_SETUP: ${{ steps.clang_cache.outputs.cache-hit == 'true' && 'true' || 'false' }}
           AUTOFDO_MODE: ${{ matrix.flavor == 'ack-clean' && github.event.inputs.autofdo_profile_url != '' && 'true' || 'false' }}
           AUTOFDO_PROFILE: ${{ matrix.flavor == 'ack-clean' && github.event.inputs.autofdo_profile_url != '' && format('{0}/kernel.afdo', github.workspace) || '' }}
           OUT_DIST: ${{ github.workspace }}/dist
@@ -144,7 +152,6 @@ jobs:
           SLUG="${FLAVENZ_FLAVOR}"
           [ "${FLAVENZ_FLAVOR}" = "ack-clean" ] && SLUG="clean"
           ls -la dist/Flavenz-Peridot-*-"${SLUG}"-droidspaces.zip
-          ls -la dist/Flavenz-Peridot-*-"${SLUG}"-droidspaces-Image
 
       - name: Upload deliverable artifact
         uses: actions/upload-artifact@v4
@@ -152,7 +159,6 @@ jobs:
           name: Flavenz-Peridot-${{ matrix.flavor }}-${{ env.RELEASE_VERSION }}-${{ env.RELEASEDATE }}
           path: |
             dist/Flavenz-Peridot-*.zip
-            dist/Flavenz-Peridot-*-Image
             dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
@@ -192,6 +198,7 @@ jobs:
           IN_VERSION: ${{ needs.prepare.outputs.release_version }}
           IN_CHANNEL: ${{ github.event.inputs.release_channel }}
           IN_FLAVORS: ${{ github.event.inputs.flavors }}
+          IN_BOOT_VERIFIED: ${{ github.event.inputs.boot_verified_device }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
@@ -202,7 +209,6 @@ jobs:
             [ -d "${dir}" ] || continue
             (cd "${dir}" && sha256sum -c SHA256SUMS.txt)
             cp "${dir}"/Flavenz-Peridot-*.zip "${GITHUB_WORKSPACE}/stage/"
-            cp "${dir}"/Flavenz-Peridot-*-Image "${GITHUB_WORKSPACE}/stage/"
             cat "${dir}/SHA256SUMS.txt" >> "${GITHUB_WORKSPACE}/stage/SHA256SUMS.txt"
           done
 
@@ -223,16 +229,19 @@ jobs:
           {
             printf '%s\n' "## Flavenz Kernel Peridot ${TAG} (${IN_FLAVORS})"
             printf '%s\n' ""
-            printf '%s\n' "> **Hobby Project · No Dedicated Testers · Compile-Verified != Boot-Tested**"
-            printf '%s\n' "> A green CI build verifies compilation and kABI/hook gates, NOT on-device boot across every ROM."
-            printf '%s\n' "> Always back up \`boot\` and \`init_boot\` before flashing, and keep the \`ack-clean\` flavor as instant fallback."
+            if [ -n "${IN_BOOT_VERIFIED}" ]; then
+              printf '%s\n' "> **Boot-Verified Device:** ${IN_BOOT_VERIFIED}"
+              printf '%s\n' ""
+            fi
+            printf '%s\n' "> **Hobby Project · No Dedicated Testers**"
+            printf '%s\n' "> Always back up \`boot\` and \`init_boot\` before flashing, and keep the \`clean\` flavor as instant fallback."
             printf '%s\n' ""
             printf '%s\n' "### Flavors Included"
-            printf '%s\n' "- **\`ack-clean\`**: Pure Stock ACK GKI \`6.1.138-android14-11\` (\`0c3d559bcd85\`) + kABI-safe Droidspaces. Zero built-in root/SUSFS."
+            printf '%s\n' "- **\`clean\`**: Pure Stock ACK GKI \`6.1.138-android14-11\` (\`0c3d559bcd85\`) + Droidspaces v7.5.0 parity (except kABI-breaking \`CFS_BANDWIDTH\` & \`CGROUP_PIDS\`). Zero built-in root/SUSFS."
             printf '%s\n' "- **\`bakasu-susfs\`**: Same ACK + Droidspaces base + pinned **BakaSU \`v1.0.0\`** (\`5a0e8dd6\`) + **SUSFS \`v2.4.0\`** (\`7489a211\`, inline hook, AutoFDO disabled)."
             printf '%s\n' ""
-            printf '%s\n' "### Assets & Verification"
-            for f in Flavenz-Peridot-*.zip Flavenz-Peridot-*-Image; do
+            printf '%s\n' "### Assets & Verification (ZIP-only)"
+            for f in Flavenz-Peridot-*.zip; do
               printf '%s\n' "- \`${f}\`"
             done
             printf '%s\n' "- Verify digests with \`sha256sum -c SHA256SUMS.txt\`"
@@ -268,7 +277,7 @@ jobs:
             --title "Flavenz Kernel ${REL_TAG} — Peridot" \
             --notes-file "${GITHUB_WORKSPACE}/release-notes.md" \
             "${EXTRA_FLAGS[@]}" \
-            Flavenz-Peridot-*.zip Flavenz-Peridot-*-Image SHA256SUMS.txt
+            Flavenz-Peridot-*.zip SHA256SUMS.txt
 
           gh release view "${REL_TAG}" -R "${GITHUB_REPOSITORY}" --json name,tagName,isPrerelease,assets \
             --jq '"\(.name) [\(.tagName)] prerelease=\(.isPrerelease) assets: " + ([.assets[].name] | join(", "))'

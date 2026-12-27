@@ -20,6 +20,14 @@ fi
 
 log()  { printf '[flavenz-build] %s\n' "$*"; }
 fail() { printf '::error::[flavenz-build] %s\n' "$*" >&2; exit 1; }
+run_phase() {
+  local label="$1"
+  shift
+  local t0=$SECONDS
+  log "--- START phase: ${label} ---"
+  "$@"
+  log "--- END phase: ${label} ($((SECONDS - t0))s) ---"
+}
 
 # ---------------------------------------------------------------- inputs & env
 RELEASE_VERSION="${RELEASE_VERSION:-${FLAVENZ_VERSION_DEFAULT}}"
@@ -76,9 +84,13 @@ log "AutoFDO   : mode=${AUTOFDO_MODE} profile=${AUTOFDO_PROFILE:-none}"
 # ------------------------------------------------------------------- toolchain
 setup_toolchain() {
   if [ "${SKIP_TOOLCHAIN_SETUP}" = "true" ] && [ -x "${CLANG_DIR}/bin/clang" ]; then
-    log "Reusing existing Clang at ${CLANG_DIR} (SKIP_TOOLCHAIN_SETUP=true)"
-    export PATH="${CLANG_DIR}/bin:${PATH}"
-    return 0
+    if "${CLANG_DIR}/bin/clang" --version >/dev/null 2>&1; then
+      log "Reusing verified cached Clang at ${CLANG_DIR} (SKIP_TOOLCHAIN_SETUP=true)"
+      export PATH="${CLANG_DIR}/bin:${PATH}"
+      "${CLANG_DIR}/bin/clang" --version | head -n 2
+      return 0
+    fi
+    log "Cached Clang at ${CLANG_DIR} failed health check; falling back to clean download"
   fi
 
   rm -rf "${CLANG_DIR}"
@@ -303,8 +315,8 @@ build_kernel() {
       fail "Pre-build ABI parity check failed: ${p_sym} must NOT be enabled in out/.config"
     fi
   done
-  log "Running make Image Image.gz dtbs..."
-  make "${make_flags[@]}" Image Image.gz dtbs 2>&1 | tee -a "${OUT_DIST}/build.log"
+  log "Running make Image (skipping unused Image.gz and dtbs)..."
+  make "${make_flags[@]}" Image 2>&1 | tee -a "${OUT_DIST}/build.log"
   popd >/dev/null
 }
 
@@ -478,9 +490,7 @@ package_deliverables() {
     flavor_slug="bakasu-susfs"
   fi
   local zip_name="Flavenz-Peridot-v${RELEASE_VERSION}-${flavor_slug}${ZIP_VARIANT}-droidspaces.zip"
-  local raw_img_name="Flavenz-Peridot-v${RELEASE_VERSION}-${flavor_slug}${ZIP_VARIANT}-droidspaces-Image"
   local zip_path="${OUT_DIST}/${zip_name}"
-  local raw_img_path="${OUT_DIST}/${raw_img_name}"
 
   local root_label="No built-in root"
   if [ "${FLAVENZ_FLAVOR}" = "bakasu-susfs" ]; then
@@ -546,18 +556,13 @@ package_deliverables() {
   unzip -l "${zip_path}" | grep -qE '[[:space:]]anykernel\.sh$' || fail "anykernel.sh missing inside ${zip_name}"
   unzip -l "${zip_path}" | grep -qE '[[:space:]]Image$' || fail "Image missing inside ${zip_name}"
 
-  cp "${img}" "${raw_img_path}"
-  [ -s "${raw_img_path}" ] || fail "Raw Image copy missing/empty: ${raw_img_path}"
-
   pushd "${OUT_DIST}" >/dev/null
-  sha256sum "${zip_name}" "${raw_img_name}" > SHA256SUMS.txt
+  sha256sum "${zip_name}" > SHA256SUMS.txt
   sha256sum -c SHA256SUMS.txt | tee -a "${OUT_DIST}/kabi-gate.log"
   popd >/dev/null
 
-  local img_sha zip_sha img_size zip_size
-  img_sha=$(sha256sum "${raw_img_path}" | awk '{print $1}')
+  local zip_sha zip_size
   zip_sha=$(sha256sum "${zip_path}" | awk '{print $1}')
-  img_size=$(stat -c%s "${raw_img_path}")
   zip_size=$(stat -c%s "${zip_path}")
 
   {
@@ -571,7 +576,6 @@ package_deliverables() {
     printf '%s\n' "AutoFDO Mode       : ${AUTOFDO_MODE}"
     printf '%s\n' "AutoFDO Profile    : ${AUTOFDO_PROFILE:-none}"
     printf '%s\n' "AK3 Zip            : ${zip_name} (${zip_size} bytes, sha256=${zip_sha})"
-    printf '%s\n' "Raw Image          : ${raw_img_name} (${img_size} bytes, sha256=${img_sha})"
   } > "${OUT_DIST}/build-summary.txt"
 
   cat "${OUT_DIST}/build-summary.txt"
@@ -582,17 +586,15 @@ package_deliverables() {
       printf 'RELEASEDATE=%s\n' "${date_str}"
       printf 'ZIPNAME=%s\n' "${zip_name}"
       printf 'ZIPPATH=%s\n' "${zip_path}"
-      printf 'RAW_IMAGE_NAME=%s\n' "${raw_img_name}"
-      printf 'RAW_IMAGE_PATH=%s\n' "${raw_img_path}"
       printf 'KBUILD_BUILD_TIMESTAMP=%s\n' "${KBUILD_BUILD_TIMESTAMP}"
     } >> "${GITHUB_ENV}"
   fi
 }
 
-setup_toolchain
-setup_ack_source
-prepare_sources
-build_kernel
-verify_gates
-package_deliverables
+run_phase "setup_toolchain" setup_toolchain
+run_phase "setup_ack_source" setup_ack_source
+run_phase "prepare_sources" prepare_sources
+run_phase "build_kernel" build_kernel
+run_phase "verify_gates" verify_gates
+run_phase "package_deliverables" package_deliverables
 log "SUCCESS — deliverables staged in ${OUT_DIST}"

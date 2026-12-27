@@ -7,18 +7,22 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-27
+
 ### Added
-- **Boot-verified `v2.1.0-rc.2` milestone & `v2.1.0-rc.3` full Droidspaces v7.5.0 parity:**
-  - Verified `v2.1.0-rc.2 bakasu-susfs` live on `peridot` HyperOS 3 (`sys.boot_completed=1`, `lsmod=491`, `qca_cld3_qca6750` loaded, `/sys/class/sound/card0` + 56 nodes, `0` `cnd` Scudo crashes, `0` AGM wait retries).
+- **Live boot-verified dual-flavor release (`clean` + `bakasu-susfs`) with full Droidspaces v7.5.0 parity:**
+  - Verified `v2.1.0-rc.2` & `v2.1.0-rc.3 bakasu-susfs` live on `peridot` HyperOS 3 (`OS3.0.310.0.WNPCNXM`, `sys.boot_completed=1`, `lsmod=491`, `qca_cld3_qca6750` loaded, `/sys/class/sound/card0` + 56 nodes, `0` `cnd` Scudo crashes, `0` AGM wait retries, BRImo aman).
+  - Verified Droidspaces v7.5.0 requirements check: all `MUST HAVE`, all `RECOMMENDED`, and all `OPTIONAL` `[✓]` including `Macvlan support` and `IPv6 NAT support` (only `CFS_BANDWIDTH` and `CGROUP_PIDS` excluded for kABI safety).
   - Added `configs/flavenz-peridot-abi-parity.fragment` (`CONFIG_MODULE_SIG=n`, `CONFIG_MODULE_SIG_PROTECT` off, `CONFIG_MEMFD_ASHMEM_SHIM=n`, zero tweaks) and matched `KERNEL_KMI="6.1.138-android14-11-ga3b9c44908dd-ab13320413"`.
-  - Re-enabled `CONFIG_MACVLAN=y`, `CONFIG_IP6_NF_NAT=y`, and `CONFIG_IP6_NF_TARGET_MASQUERADE=y` for full Droidspaces v7.5.0 optional parity (only `CFS_BANDWIDTH` and `CGROUP_PIDS` remain excluded for kABI safety).
   - Added `docs/postmortem-v2.1-bootloop.md` documenting the `rc.1 → rc.2` root cause, binary-split proof, and permanent CI parity gates.
   - Preserved `logs/` and `.github/workflows/build-autofdo.yml` intentionally as **marked historical lessons**.
+  - Added phase timing telemetry (`run_phase()`) in `scripts/ci/build-kernel.sh` and strict-key Neutron Clang caching (`actions/cache@v4` with `--version` health check + download fallback).
 
 ### Changed
-- **Cleaner asset naming:** `Flavenz-Peridot-v<VER>-clean-droidspaces.zip` & `Flavenz-Peridot-v<VER>-bakasu-susfs-droidspaces.zip` (plus matching `-Image` binaries and `Flavenz Kernel v<VER> — Peridot` release titles).
-- **Boot-verified-only release policy:** `.github/workflows/build-droidspaces.yml` now defaults to `artifact-only` and requires `boot_verified_device` attestation for `stable` promotions.
-- **GitHub Releases cleanup:** removed broken `v2.1.0-rc.1` and 9 legacy `Flavenz-2026*` releases/tags; kept `v2.1.0-rc.2` as fallback until `v2.1.0` completes on-device verification.
+- **ZIP-only deliverables & cleaner naming:** `Flavenz-Peridot-v2.1.0-clean-droidspaces.zip` & `Flavenz-Peridot-v2.1.0-bakasu-susfs-droidspaces.zip` + `SHA256SUMS.txt` (raw `-Image` upload removed to avoid double-zipped confusion; `build-boot-image.sh` already extracts `Image` from the AK3 `.zip`).
+- **Safe CI target pruning:** `scripts/ci/build-kernel.sh` builds `make Image` directly, skipping unused `Image.gz` and 211 `dtbs`.
+- **Boot-verified-only release policy:** `.github/workflows/build-droidspaces.yml` defaults to `artifact-only` and requires `boot_verified_device` attestation for `stable` promotions.
+- **GitHub Releases cleanup:** removed broken `v2.1.0-rc.1`, 9 legacy `Flavenz-2026*` releases/tags, and retired prerelease `v2.1.0-rc.2` so only stable `v2.1.0` (`Latest`) is shown (with verified `v2.1.0-rc.3` ZIPs attached as fallback).
 
 ### Added (earlier in `v2.1.0-rc.1`)
 - **Dual-flavor matrix (`ack-clean` + opt-in `bakasu-susfs`):**
