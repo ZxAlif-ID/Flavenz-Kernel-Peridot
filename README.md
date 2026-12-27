@@ -4,12 +4,12 @@
 
 [![Kernel Version](https://img.shields.io/badge/Kernel-6.1.138--android14--11-blue.svg)](https://kernel.org)
 [![Multi-ROM](https://img.shields.io/badge/Multi--ROM-HyperOS%20%C2%B7%20FlymeAIOS%20%C2%B7%20ColorOS%20%C2%B7%20AOSP-green.svg)](https://android.com)
-[![Variant](https://img.shields.io/badge/Variant-ack--clean-teal.svg)](#overview)
-[![Droidspaces](https://img.shields.io/badge/Droidspaces-kABI--Safe-purple.svg)](#droidspaces-kabi-safety-matrix)
+[![Variant](https://img.shields.io/badge/Flavors-clean%20%C2%B7%20opt--in%20root-teal.svg)](#overview)
+[![Droidspaces](https://img.shields.io/badge/Droidspaces-v7.5.0%20Ready-purple.svg)](#droidspaces-kabi-safety-matrix)
 [![License](https://img.shields.io/badge/License-GPL--2.0-yellow.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/ZxAlif-ID/Flavenz-Kernel-Peridot?logo=github)](https://github.com/ZxAlif-ID/Flavenz-Kernel-Peridot/releases/latest)
 
-*Clean, stock-aligned GKI 6.1 (`ack-clean`) kernel for `peridot` — engineered for multi-ROM stability, `init_boot`-agnostic root freedom, and kABI-safe Droidspaces container support.*
+*Clean, stock-aligned GKI 6.1 kernel for `peridot` — engineered for multi-ROM stability, manager-agnostic root freedom, and Droidspaces container support.*
 
 **🌐 Language / Bahasa: [English](README.md) | [Bahasa Indonesia](README.id.md)**
 
@@ -30,16 +30,17 @@
 
 **Flavenz Kernel** is a clean GKI 6.1 custom kernel for the **Xiaomi POCO F6 / Redmi Turbo 3** (`peridot`), powered by the Qualcomm Snapdragon 8s Gen 3 (`SM8635`) chipset.
 
-Starting with **v2.0.0**, Flavenz Kernel pivots to a single, pure **`ack-clean`** architecture:
+Starting with **v2.0.0**, Flavenz Kernel centers on a **manager-agnostic `clean` core** with optional in-kernel flavors built around personal use or community requests:
 
-| Variant | Base | Philosophy |
+| Flavor | Base | Philosophy |
 |---|---|---|
-| **`ack-clean`** (v2.0.0+) | Pure ACK `android14-6.1-lts` @ `0c3d559bcd85` (`6.1.138-android14-11`) + `configs/flavenz-droidspaces.fragment` | Stock-aligned `schedutil` + `sugov`, Droidspaces (`kABI-safe`) only, **zero** in-kernel root/hiding patches, **zero** scheduler/TCP tweaks |
+| **`clean`** (Core) | Pure ACK `android14-6.1-lts` @ `0c3d559bcd85` (`6.1.138-android14-11`) + Droidspaces v7.5.0 parity fragment | Stock-aligned `schedutil` + `sugov`, Droidspaces (`kABI-safe`) only, **zero** built-in root/hiding patches, **zero** tweaks — free to pair with any root manager or non-root |
+| **Optional in-kernel flavors** (e.g. `bakasu-susfs` in `v2.1.0`) | Same `clean` base + pinned opt-in patchset | Added dynamically based on personal daily use or community request when volunteer beta testers are available |
 
 - **Zero Bloat Policy:** No experimental schedulers (`BORE`, `ADIOS`), no `BBRv3`/`CAKE`/`MGLRU`/`TEO` patches, and no third-party wake-lock blockers (`BOEFFLA_WL_BLOCKER`).
-- **Historical Context:**
-  - The legacy **`guidix-full`** flavor (GuidixX 16.2 base) was **removed on 2026-09-13** after an on-device bootloop (`logs/recovery_20260913.log`).
-  - The **`v1 ack-full`** series (which bundled in-kernel `KernelSU-Next` + `SUSFS`) is **archived** in favor of `v2 ack-clean`.
+- **No Single Manager Lock-In:** This is a personal hobby project — the core stays neutral and does not require any specific root manager.
+- **Requesting a New Flavor / Beta Testing:** If you want an additional root manager or patchset flavor, open a **Feature Request** in Issues with the upstream repo, pinned tag/commit, and your device/ROM details. New flavors are added best-effort if you (or other volunteers) are genuinely willing to help beta-test boot safety — **voluntary & unpaid**, as this is a solo hobby project. Always back up `boot` and `init_boot` before testing.
+- **Historical Archive:** Legacy `guidix-full` (removed `2026-09-13` after bootloop, `logs/recovery_20260913.log`) and `v1` date-tagged builds have been retired from GitHub Releases; see [`docs/postmortem-v2.1-bootloop.md`](docs/postmortem-v2.1-bootloop.md) for lessons learned.
 
 ---
 
@@ -50,7 +51,7 @@ Flavenz `v2.0.0` (`ack-clean`) decouples the GKI kernel (`boot`) from ROM-specif
 | Partition | What Flavenz `ack-clean` Does | User Choice |
 |---|---|---|
 | **`boot`** | Replaced by AnyKernel3 (`block=boot`, `is_slot_device=auto`) with clean Flavenz `6.1.138-android14-11` `Image` + Droidspaces namespaces (`schedutil`/`sugov`) | Same clean `boot` image works across **HyperOS**, **FlymeAIOS 12.6**, **ColorOS**, and **AOSP** (Android 14/15/16) |
-| **`init_boot`** | **Untouched** by AnyKernel3 (`init_boot`-agnostic) | Keep **stock non-root `init_boot`** (+ external Kernel Manager) **OR** patch your ROM's own `init_boot` with an **LKM root** (**BakaSU**, **KernelSU LKM**, **Magisk**) |
+| **`init_boot`** | **Untouched** by AnyKernel3 (`init_boot`-agnostic) | Keep **stock non-root `init_boot`**, patch your own ROM's `init_boot` with your preferred LKM root manager, or flash an optional in-kernel flavor if available |
 
 > [!CAUTION]
 > **NEVER cross-flash `init_boot` from a different ROM or build!**
@@ -96,16 +97,12 @@ Starting with **v2.0.0**, all tags and release assets follow **SemVer 2.0.0**:
 | **Release Candidate** | `vMAJOR.MINOR.PATCH-rc.N` (e.g. `v2.0.0-rc.1`) | `Pre-release` (`--prerelease`) | Compile-verified CI build; **NOT boot-tested** |
 | **AutoFDO** | `vMAJOR.MINOR.PATCH-afdo.N` (e.g. `v2.0.0-afdo.1`) | `Pre-release` (`--prerelease`) | AutoFDO plumbing/profiled build; **NOT boot-tested** |
 
-| **Asset Name** | `Flavenz-Peridot-v<VER>-clean-droidspaces.zip` · `Flavenz-Peridot-v<VER>-bakasu-susfs-droidspaces.zip` |
-| **Postmortem** | [`docs/postmortem-v2.1-bootloop.md`](docs/postmortem-v2.1-bootloop.md) (`logs/` & `build-autofdo.yml` kept as marked historical lessons) |
-
-### Standard v2 Release Assets
+### Standard v2.1+ Release Assets (ZIP-only)
 - `Flavenz-Peridot-v<VER>-clean-droidspaces.zip` — AnyKernel3 flashable zip (`boot` only, zero built-in root)
-- `Flavenz-Peridot-v<VER>-bakasu-susfs-droidspaces.zip` — AnyKernel3 flashable zip (`boot` only, BakaSU `v1.0.0` + SUSFS `v2.4.0`)
-- `Flavenz-Peridot-v<VER>-ack-clean-gki6.1.138-Image` — Raw kernel `Image` for `fastboot boot` testing or custom repacking
+- `Flavenz-Peridot-v<VER>-<optional-flavor>-droidspaces.zip` — AnyKernel3 flashable zip for active opt-in flavors (e.g. `bakasu-susfs` in `v2.1.0`)
 - `SHA256SUMS.txt` — SHA-256 checksums for all release assets
 
-> **Legacy `v1` Archive (`Flavenz-2026*`):** Older `v1 ack-full` releases (e.g. `Flavenz-20260910`, `Flavenz-20261016`, `Flavenz-20261017-afdo`) used date-based tags and `Peridot-Kernel-ACK-*.zip` naming with in-kernel `KSU-Next` + `SUSFS`. They remain archived in [Releases](https://github.com/ZxAlif-ID/Flavenz-Kernel-Peridot/releases) for historical reference.
+> **Release Hygiene:** Only boot-verified builds appear in GitHub Releases (`Latest`). Pre-release tags (`v*-rc.N`) are used only for testing when needed. Postmortem notes: [`docs/postmortem-v2.1-bootloop.md`](docs/postmortem-v2.1-bootloop.md) (`logs/` & `build-autofdo.yml` kept as marked historical lessons).
 
 ---
 

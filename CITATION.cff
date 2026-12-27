@@ -3,9 +3,9 @@ title: Flavenz Kernel for Xiaomi POCO F6 (Peridot)
 message: >-
   Clean, stock-aligned GKI 6.1 (6.1.138-android14-11) custom kernel for
   Xiaomi POCO F6 / Redmi Turbo 3 (peridot, Snapdragon 8s Gen 3 / SM8635)
-  engineered as ack-clean with kABI-safe Droidspaces container support,
+  with a manager-agnostic clean core, Droidspaces container support,
   multi-ROM compatibility (HyperOS, FlymeAIOS, ColorOS, AOSP), and
-  init_boot-agnostic root separation.
+  optional opt-in flavors on request.
 type: software
 authors:
   - alias: ZxAlif-ID
